@@ -6,7 +6,7 @@ export const usbSupported = () => typeof navigator !== 'undefined' && 'serial' i
 const CHIPS = { 0x303a: 'ESP32 med inbyggd USB', 0x10c4: 'CP210x', 0x1a86: 'CH340', 0x0403: 'FTDI' };
 
 export class UsbSource {
-  constructor(baud) { this.kind = 'usb'; this.name = 'USB-kabel'; this.baud = baud || 115200; this.canReset = true; this.commands = []; }
+  constructor(baud) { this.kind = 'usb';  this.host = 'usb'; this.name = 'USB-kabel'; this.baud = baud || 115200; this.canReset = true; this.commands = []; }
 
   async pick() { this.port = await navigator.serial.requestPort(); }
   async start(cb) {

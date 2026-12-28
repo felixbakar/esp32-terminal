@@ -35,7 +35,8 @@ T(body(parts.eko[0]) === 'eko hej på dig', 'eget kommando: ' + body(parts.eko[0
 T(/403/.test(head(parts.fjarr[0])), 'kommando utan X-Term ska nekas');
 T(/200|405/.test(head(parts.sida[0])), 'sidan');
 
-T(parts.logg.length === 3, 'kortet startade om efter kraschen');
+const starter = parts.info.map((x, k) => json('info', k).reset);
+T(starter[1] === 'PANIC' && starter[2] === 'SW', 'starterna: ' + starter.join(', '));
 const after = json('logg', 1).lines, crash = after.find((x) => /förra körningen kraschade/.test(x.m));
 T(crash && crash.l === 2, 'kraschen finns i loggen efter omstarten');
 T(json('info', 1).reset === 'PANIC', 'orsaken till omstarten');

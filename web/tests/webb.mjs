@@ -48,23 +48,26 @@ async function run(name, fn) { const b = bad; try { await fn(); } catch (e) { ba
 const ONLY = process.env.BARA; const part = (name, fn) => (ONLY && !name.includes(ONLY) ? null : run(name, fn));
 await part('startsidan', async () => {
   const p = await page(); await p.goto(SITE);
-  T(await waitText(p, '.start', /Visa exempel/), 'startsidan visas'); T(!(await wide(p)), 'startsidan är för bred');
+  T(await waitText(p, '.hello', /Välj ett kort längst upp/), 'startsidan visas'); T(!(await wide(p)), 'startsidan är för bred');
   await shot(p, '1-start');
-  await p.fill('textarea', 'E (12) app: nvs_open: ESP_ERR_NVS_NO_FREE_PAGES'); await p.click('text="Förklara"');
+  await p.click('.k-mer'); await p.click('text=Förklara en sparad logg'); await p.fill('textarea', 'E (12) app: nvs_open: ESP_ERR_NVS_NO_FREE_PAGES'); await p.click('text="Förklara"');
   T(await waitText(p, '.why', /Inställningsminnet är fullt/), 'inklistrad logg förklaras');
   T(/Inställningsminnet/.test(await txt(p, '.sum')), 'sammanfattningen nämner felet');
-  await p.click('[aria-label=Meny]'); await p.click('text=Koppla från'); T(await waitText(p, '.start', /Visa exempel/), 'tillbaka till startsidan');
+  await p.click('[data-id=hem]'); T(await waitText(p, '.p-hem', /connect hemstyrning.local[\s\S]*Kopiera bokmärkets kod/), 'Hemstyrning går att välja'); T(await p.getAttribute('.p-hem a.btn', 'href') === 'http://hemstyrning.local/', 'rätt adress'); T(await p.evaluate(() => { const c = getComputedStyle(document.querySelector('.p-hem a.btn')); return c.color !== c.backgroundColor; }), 'knappens text syns'); await shot(p, '1b-hemstyrning');
+  await p.click('text=Ändra adress'); await p.fill('.field', 'http://172.20.10.3/x'); await p.click('text="Spara"'); T(await waitText(p, '.p-hem', /connect 172\.20\.10\.3/), 'adressen ändras');
+  await p.reload(); T(await waitText(p, '.p-hem', /connect 172\.20\.10\.3/), 'kortet är valt nästa gång');
+  await p.click('[data-id=add]'); await p.fill('[aria-label="Kortets adress"]', '192.168.1.50'); await p.fill('[aria-label=Namn]', 'Växtkort'); await p.click('text="Lägg till" >> nth=-1'); T(await waitText(p, '.boards', /Växtkort/), 'eget kort'); T(await p.getAttribute('.p-hem a.btn', 'href') === 'http://192.168.1.50:8080/', 'eget kort på port 8080');
   T(!p.errs.length, p.errs.join('; ')); await p.context().close();
 });
 
 await part('exempelkortet', async () => {
-  const p = await page(); await p.goto(SITE); await p.click('text=Visa exempel');
+  const p = await page(); await p.goto(SITE); await p.click('[data-id=demo]');
   T(await waitText(p, '[role=log]', /Load access fault/, 45000), 'kraschen kommer'); T(await waitText(p, '[role=log]', /startar \(krasch\)/), 'och omstarten');
-  await shot(p, '2-exempel'); await p.click('.k-log'); await shot(p, '2b-logg');
+  T(await p.locator('.new').isHidden(), 'loggen följer med av sig själv'); await shot(p, '2-exempel'); 
   await p.click('.k-fel'); await p.click('.p-fel >> text=Kortet läste minne som inte finns');
   T(await waitText(p, '.p-fel', /0x42009a1c/), 'adresserna syns'); T(!(await wide(p)), 'fel-fliken är för bred'); await shot(p, '3-fel');
-  await p.click('.k-hem'); T(await waitText(p, '.p-net', /Slinga[\s\S]*Växtlampa/), 'anslutningar');
-  await p.click('.k-kort'); T(await waitText(p, '.p-kort', /Ledigt minne[\s\S]*httpd[\s\S]*Till- och frånkopplingar/), 'kortet'); await shot(p, '5-kortet');
+  await p.click('.k-net'); T(await waitText(p, '.p-net', /Slinga[\s\S]*Växtlampa[\s\S]*Händelser/), 'anslutningar'); await shot(p, '4-kontakt');
+  await p.click('.k-kort'); T(await waitText(p, '.p-kort', /Ledigt minne[\s\S]*httpd/), 'kortet'); await shot(p, '5-kortet');
   T(!p.errs.length, p.errs.join('; ')); await p.context().close();
 });
 
@@ -73,16 +76,16 @@ await part('Hemstyrning med bokmärket', async () => {
   const g = await p.evaluate(() => window.gammal); await mark(p);
   T(await waitText(p, '[role=log]', /koordinator igång/), 'loggen läses'); T(await waitText(p, '.sum', /Alla 3 lampor svarar/), 'sammanfattningen: ' + await txt(p, '.sum').catch(() => '?'));
   await p.waitForTimeout(900); T(await p.evaluate(() => window.gammal) - g <= 1, 'den gamla sidans klocka stoppades');
-  T((await p.locator('.top .who').innerText()).startsWith('Hemstyrning'), 'namnet visas');
+  T(/Hemstyrning/.test(await txt(p, '.boards [aria-selected=true]')), 'kortet är markerat överst');
   k.log('[enhet] Slinga: tappade kontakten (inget svar på 120 s)', 1); k.devices[1].online = false;
   T(await waitText(p, '.sum', /Slinga svarar inte/), 'lampan som inte svarar syns högst upp'); await shot(p, '6-hemstyrning');
-  T(await waitText(p, '.p-net', /Slinga[\s\S]*Svarar inte sedan/), 'och bland anslutningarna');
+  T(await waitText(p, '.p-net', /Slinga[\s\S]*Svarar inte sedan/), 'och under Nätverk');
   await p.click('.k-log'); await p.fill('.cmd input', 'släck stjärnan'); await p.keyboard.press('Enter');
   T(await waitText(p, '[role=log]', /Stjärnan släckt/), 'släck fungerar'); T(JSON.stringify(k.sets) === '[["Stjärnan",false]]', 'rätt lampa: ' + JSON.stringify(k.sets));
   await p.fill('.cmd input', 'lampor'); await p.keyboard.press('Enter'); T(await waitText(p, '[role=log]', /Växt lampa: tänd, 38 W/), 'lampor listas');
   k.devices[1].online = true; k.restart('krasch');
   T(await waitText(p, '[role=log]', /Before the restart \(crash\)[\s\S]*After the restart/, 15000), 'loggen från före kraschen'); T(await waitText(p, '.sum', /Kortet kraschade/, 12000), 'kraschen högst upp: ' + await txt(p, '.sum'));
-  await shot(p, '8-hem-krasch-logg'); await p.click('.k-hem'); await shot(p, '8-hem-krasch'); await p.click('.sum'); T(await waitText(p, '.p-fel .more', /Läs de sista raderna/), 'trycket leder till förklaringen'); await shot(p, '7-forklaring');
+  await shot(p, '8-hem-krasch-logg'); await shot(p, '8-hem-krasch'); await p.click('.sum'); T(await waitText(p, '.p-fel .more', /Läs de sista raderna/), 'trycket leder till förklaringen'); await shot(p, '7-forklaring');
   T(!p.errs.length, p.errs.join('; ')); await p.context().close(); k.close();
 });
 
@@ -101,7 +104,7 @@ await part('bokmärket utan internet, och när kortet försvinner', async () => 
   p.offline = false; await mark(p); T(await waitText(p, '[role=log]', /koordinator/), 'hämtas');
   p.offline = true; await p.goto(u); await mark(p); T(await waitText(p, '[role=log]', /koordinator/), 'den sparade kopian fungerar utan internet');
   k.close(); T(await waitText(p, '.sum', /Ingen kontakt/, 15000), 'säger att kortet inte svarar'); await shot(p, '10-borta');
-  const k2 = await hemstyrning({ port: k.port }); T(await waitText(p, '.top', /Ansluten/, 20000), 'ansluter igen av sig själv');
+  const k2 = await hemstyrning({ port: k.port }); T(await waitText(p, '.sum', /Allt fungerar/, 20000), 'ansluter igen av sig själv');
   T(!p.errs.length, p.errs.join('; ')); await p.context().close(); k2.close();
 });
 
@@ -142,19 +145,19 @@ await part('kort med Esp32Terminal', async () => {
 const upload = async (p, name, data, choose) => { const [c] = await Promise.all([p.waitForEvent('filechooser'), choose()]); await c.setFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(data) }); };
 await part('ladda upp en fil till Hemstyrning', async () => {
   const k = await hemstyrning(), p = await page(); await p.goto('http://127.0.0.1:' + k.port + '/'); await mark(p); await waitText(p, '[role=log]', /koordinator/);
-  const menu = async () => { await p.click('[aria-label=Meny]'); await p.click('.sheet >> text=Ladda upp ny version'); };
+  const menu = async () => { await p.click('.k-upp'); };
   await upload(p, 'merged.bin', fakeFirmware({ chip: 13, build: '11111111' }), menu); T(await waitText(p, '[role=log]', /NOT UPLOADED: this is not Hemstyrning firmware/), 'fel fil stoppas innan den skickas'); T(!k.calls['/api/update'], 'inget skickades');
   const good = fakeFirmware({ chip: 13, build: '22222222', hem: '1.3.2', size: 1500000 });
   await upload(p, 'hemstyrning.ino.bin', good, menu); await p.fill('.ask input', 'fel'); await p.click('text=Fortsätt'); T(await waitText(p, '[role=log]', /UPLOAD FAILED: wrong admin password/), 'fel lösenord');
   await upload(p, 'hemstyrning.ino.bin', good, menu); await p.fill('.ask input', 'adminlösen'); await p.click('text=Fortsätt');
   T(await waitText(p, '[role=log]', /UPLOAD OK: 1\.43 MB/, 15000), 'uppladdningen gick bra'); await shot(p, '16-uppladdad');
-  T(await waitText(p, '[role=log]', /Board is back[\s\S]*on trial[\s\S]*UPDATE OK: 1\.3\.1 -> 1\.3\.2/, 20000), 'den nya versionen körs: ' + (await txt(p, '[role=log]')).slice(-300)); T(await waitText(p, '.msg.ok', /UPDATE OK/), 'grönt besked'); await shot(p, '17-klar');
+  T(await waitText(p, '[role=log]', /Board is back[\s\S]*on trial[\s\S]*UPDATE OK: 1\.3\.1 -> 1\.3\.2/, 20000), 'den nya versionen körs: ' + (await txt(p, '[role=log]')).slice(-300)); T(await waitText(p, '.msg.ok', /UPDATE OK/), 'grönt besked'); await p.waitForTimeout(2500); T((await txt(p, '[role=log]')).split('UPDATE OK').length === 2, 'beskedet kommer en gång'); await shot(p, '17-klar');
   T(!(await p.evaluate(() => Object.keys(localStorage).filter((k) => k !== 'e32t.app').map((k) => localStorage[k]).join())).includes('adminl'), 'adminlösenordet sparas inte');
   T(!p.errs.length, p.errs.join('; ')); await p.context().close(); k.close();
 });
 await part('en ny version som kraschar, och en som kommit från en annan sida', async () => {
   const k = await hemstyrning({ badUpdate: true }), p = await page(), u = 'http://127.0.0.1:' + k.port + '/'; await p.goto(u); await mark(p); await waitText(p, '[role=log]', /koordinator/);
-  await upload(p, 'hemstyrning.ino.bin', fakeFirmware({ chip: 13, build: '33333333', hem: '1.4.0' }), async () => { await p.click('[aria-label=Meny]'); await p.click('.sheet >> text=Ladda upp ny version'); }); await p.fill('.ask input', 'adminlösen'); await p.click('text=Fortsätt');
+  await upload(p, 'hemstyrning.ino.bin', fakeFirmware({ chip: 13, build: '33333333', hem: '1.4.0' }), async () => { await p.click('.k-upp'); }); await p.fill('.ask input', 'adminlösen'); await p.click('text=Fortsätt');
   T(await waitText(p, '[role=log]', /UPDATE FAILED: the board still runs 1\.3\.1\. The new version crashed/, 20000), 'säger att den gick tillbaka'); await shot(p, '18-misslyckad');
   k.version = '1.3.9'; await p.goto(u); await mark(p); T(await waitText(p, '[role=log]', /Version changed since last time: 1\.3\.1 -> 1\.3\.9/), 'ny version sedan sist');
   T(await p.evaluate(() => [].every.call(document.querySelectorAll('[role=log] > *'), (e) => getComputedStyle(e).position !== 'fixed')), 'rader ligger kvar i loggen'); k.log('[ota] uppdatering misslyckades: Filen är inte Hemstyrning-firmware. Välj hemstyrning.ino.bin', 2); T(await waitText(p, '.msg.bad', /UPLOAD FAILED: this file is not Hemstyrning firmware/), 'uppladdning från kortets egen sida syns');
@@ -162,7 +165,7 @@ await part('en ny version som kraschar, och en som kommit från en annan sida', 
 });
 await part('ladda upp en fil till Esp32Terminal', async () => {
   const k = await term(readFileSync(join(dist, 'kort.html'), 'utf8')), p = await page(); await p.goto('http://127.0.0.1:' + k.port + '/'); await waitText(p, '[role=log]', /Hemma/);
-  const kort = async () => { await p.click('.k-kort'); await p.click('.p-kort >> text=Välj fil'); };
+  const kort = async () => { await p.click('.k-upp'); };
   await upload(p, 'a.bin', fakeFirmware({ chip: 9, build: 'bbbb2222' }), kort); T(await waitText(p, '[role=log]', /NOT UPLOADED: the file is for ESP32-S3, but this board is ESP32-C6/), 'fil för fel kort');
   await upload(p, 'a.bin', fakeFirmware({ chip: 13, build: 'bbbb2222' }), kort); T(await waitText(p, '[role=log]', /UPDATE OK: aaaa1111 -> bbbb2222/, 15000), 'rätt bygge körs');
   T(!p.errs.length, p.errs.join('; ')); await p.context().close(); k.close();
@@ -170,7 +173,7 @@ await part('ladda upp en fil till Esp32Terminal', async () => {
 await part('ny version på GitHub till kortets inbyggda sida', async () => {
   over['version.json'] = '{"version":"1.9.9","notes":["Något nytt"]}'; over['embed.js'] = readFileSync(join(dist, 'embed.js'), 'utf8').replaceAll(JSON.parse(readFileSync(join(dist, 'version.json'), 'utf8')).version, '1.9.9');
   const k = await term(readFileSync(join(dist, 'kort.html'), 'utf8')), p = await page(); await p.goto('http://127.0.0.1:' + k.port + '/');
-  T(await waitText(p, '.popbox', /Ny version finns[\s\S]*1\.9\.9[\s\S]*Något nytt/), 'rutan kommer upp'); await shot(p, '14-uppdatering'); await p.click('text="Uppdatera"'); await p.waitForTimeout(800); await p.waitForSelector('.app > .keys');
+  T(await waitText(p, '.popbox', /Ny version finns[\s\S]*1\.9\.9[\s\S]*Något nytt/), 'rutan kommer upp'); await shot(p, '14-uppdatering'); await p.click('text="Uppdatera"'); await p.waitForTimeout(800); await p.waitForSelector('.keys');
   await p.click('.k-kort'); T(await waitText(p, '.p-kort', /ESP32 Terminal 1\.9\.9/), 'den nya körs'); T(await p.locator('.app').count() === 1, 'bara en terminal');
   const h = await hemstyrning(), q = await page(); await q.goto('http://127.0.0.1:' + h.port + '/'); over['embed.js'] = undefined; await mark(q); T(await waitText(q, '.popbox', /Ny version finns/), 'rutan på Hemstyrning');
   over['embed.js'] = readFileSync(join(dist, 'embed.js'), 'utf8').replaceAll(JSON.parse(readFileSync(join(dist, 'version.json'), 'utf8')).version, '1.9.9'); await q.evaluate(() => { window.gamla = document.querySelector('.app'); }); await q.click('text="Uppdatera"'); for (let i = 0; i < 80 && await q.evaluate(() => document.contains(window.gamla)); i++) await new Promise((ok) => setTimeout(ok, 100)); T(await waitText(q, '[role=log]', /koordinator/), 'terminalen startar igen direkt'); await q.click('.k-kort'); T(await waitText(q, '.p-kort', /ESP32 Terminal 1\.9\.9/), 'med den nya versionen'); T(!(await q.locator('.pop').count()), 'rutan är borta'); T(!q.errs.length, q.errs.join('; ')); await q.context().close(); h.close();
@@ -179,17 +182,17 @@ await part('ny version på GitHub till kortets inbyggda sida', async () => {
 });
 
 await part('mycket text, sökning och skräp i loggen', async () => {
-  const p = await page(); await p.goto(SITE); await p.waitForSelector('.start');
+  const p = await page(); await p.goto(SITE); await p.waitForSelector('.hello');
   await p.evaluate(() => window.e32tText(Array.from({ length: 30000 }, (_, i) => '[prov] rad ' + i + (i % 1000 === 0 ? ' error' : '')).join('\n') + '\n<img src=x onerror=window.hack=1><script>window.hack=1</script>\n' + 'x'.repeat(3000)));
   T(await waitText(p, '[role=log]', /<img src=x/), 'HTML visas som text'); T(!(await p.evaluate(() => window.hack)), 'HTML körs aldrig'); T(!(await wide(p)), 'långa rader bryts');
   T(await p.evaluate(() => document.querySelectorAll('.l').length) < 1700, 'sidan hålls lätt');
-  await p.click('.k-log'); await p.fill('.tools input', 'rad 29123'); T(await waitText(p, '[role=log]', /rad 29123/), 'sökning'); T(await p.locator('[role=log] .l').count() === 1, 'bara träffen');
-  await p.fill('.tools input', ''); await p.click('.tools >> text=Fel'); T(await p.locator('.l').count() > 3, 'felfiltret');
+  await p.click('.k-log'); await p.click('.k-sok'); await p.fill('.find input', 'rad 29123'); T(await waitText(p, '[role=log]', /rad 29123/), 'sökning'); T(await p.locator('[role=log] .l').count() === 1, 'bara träffen');
+  await p.fill('.find input', ''); await p.click('.find >> text=Fel'); T(await p.locator('.l').count() > 3, 'felfiltret');
   T(!p.errs.length, p.errs.join('; ')); await p.context().close();
 });
 await part('stor skärm', async () => {
-  const p = await page({ viewport: { width: 1280, height: 800 }, hasTouch: false }); await p.goto(SITE); await p.click('text=Visa exempel'); await waitText(p, '[role=log]', /Slinga/, 15000);
-  T(await p.locator('.hero').isVisible() && !(await wide(p)), 'översikten på stor skärm'); await shot(p, '15-stor'); await p.context().close();
+  const p = await page({ viewport: { width: 1280, height: 800 }, hasTouch: false }); await p.goto(SITE); await p.click('[data-id=demo]'); await waitText(p, '[role=log]', /Slinga/, 15000);
+  T(!(await wide(p)), 'stor skärm'); await shot(p, '15-stor'); await p.context().close();
 });
 
 await browser.close(); site.close();

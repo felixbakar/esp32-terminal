@@ -4,22 +4,22 @@ import { parseLine, clean } from '../core/parse.js';
 import { Diagnoser } from '../core/diagnose.js';
 import { Links, signalWord } from '../core/links.js';
 import { icon } from './icons.js';
+import { Rain } from './rain.js';
+import { boards, url, cleanAddr, addOwn, removeOwn, setAddr, setLast } from './boards.js';
+import { bookmarklet } from '../bookmark.js';
+import { TextSource } from '../io/paste.js';
 import { readElf } from '../core/elf.js';
 import { report, trace, clock, lineText } from '../core/report.js';
 import { verdict } from '../core/verdict.js';
 import { kb } from '../io/http.js';
 import { inspect, mb } from '../core/firmware.js';
-import { VERSION } from '../version.js';
+import { VERSION, SITE } from '../version.js';
 
 const KEEP = 8000, SHOWN = 1200;
-const STATE = { wait: 'Ansluter', up: 'Ansluten', down: 'Ingen kontakt' };
-const COLORS = ['#3ea8cf', '#f2b544', '#a78bfa', '#5fe39a', '#f28bb2', '#5ad1c5'];
-const KIND = { wifi: ['wifi', '#3ea8cf'], ap: ['ap', '#5ad1c5'], client: ['client', '#a78bfa'], zigbee: ['zigbee', '#f2b544'], ble: ['ble', '#6f9bff'] };
-// Samma tagg får alltid samma färg.
-const colorOf = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return COLORS[h % COLORS.length]; };
 const REASON = { krasch: 'crash', watchdog: 'watchdog', 'spänningsfall': 'low voltage', omstart: 'restart', annat: 'other', 'Kortet kraschade': 'crash', 'Spänningen var för låg': 'low voltage', 'Programmet startade om kortet': 'restart' };
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const BAUDS = [9600, 57600, 74880, 115200, 230400, 460800, 921600];
+const LOGO = [' ___ ___ ___ _______ ', '| __/ __| _ \\__ /_  )', '| _|\\__ \\  _/|_ \\/ / ', '|___|___/_| |___/___|'].join('\n');
 
 export class App {
   constructor(root, opts) {
@@ -34,51 +34,54 @@ export class App {
 
   // ---------- skelettet ----------
   build() {
-    const tab = (k, i, t) => el('button', { type: 'button', role: 'tab', class: 'k-' + k, onclick: () => this.tab(k) }, [icon(i), el('span', { text: t })]);
-    const view = (k) => el('section', { class: 'view p-' + k, role: 'tabpanel' });
-    this.$who = el('b', { text: 'ESP32 Terminal' }); this.$st = el('span', { class: 'st', role: 'status' });
+    const key = (k, i, t, f) => el('button', { type: 'button', class: 'k-' + k, onclick: f || (() => this.tab(k)) }, [icon(i), el('span', { text: t })]);
+    const view = (k, kids) => el('section', { class: 'view p-' + k }, kids);
+    this.$boards = el('nav', { class: 'boards', 'aria-label': 'Välj kort' });
+    this.$keys = el('div', { class: 'keys' }, [key('log', 'logg', 'Logg'), key('fel', 'fel', 'Fel'), key('net', 'wifi', 'Nätverk'), key('kort', 'kort', 'Kortet'),
+      key('upp', 'upp', 'Ladda upp', () => this.pickFirmware()), key('kopia', 'kopia', 'Kopiera', () => this.copyReport()), key('sok', 'sok', 'Sök', () => this.toggleFind()), key('mer', 'mer', 'Mer', () => this.menu())]);
+    this.$led = el('span', { class: 'led' }); this.$title = el('strong'); this.$sub = el('small');
+    this.$pulse = this.svg('pulse', '0 0 100 30'); this.$line = this.path(this.$pulse);
+    this.$sum = el('button', { type: 'button', class: 'sum wait', role: 'status', onclick: () => { const v = this.now; if (v && v.key) this.showFinding(v.key); else if (v && v.tab) this.tab(v.tab); } }, [this.$led, el('span', { class: 'tx' }, [this.$title, this.$sub]), this.$pulse]);
     this.$msg = el('div', { class: 'msg', role: 'status', hidden: true });
-    this.$log = el('div', { class: 'log', role: 'log', 'aria-label': 'Logg från kortet' });
-    this.$part = el('div', { class: 'log', hidden: true }, el('div', { class: 'l D' }, el('span', { class: 'm' })));
+    this.$log = el('div', { role: 'log', 'aria-label': 'Logg från kortet' });
+    this.$m = el('span', { class: 'm' });
+    this.$part = el('div', { class: 'l' }, [this.$m, el('span', { class: 'cur' })]);
     this.$scroll = el('div', { class: 'scroll', tabindex: '-1' }, [this.$log, this.$part]);
     this.$new = el('button', { class: 'new', type: 'button', hidden: true, onclick: () => this.bottom() });
-    this.$find = el('input', { type: 'search', placeholder: 'Sök', 'aria-label': 'Sök i loggen', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', oninput: () => { this.find = this.$find.value.trim().toLowerCase(); this.redraw(); } });
-    this.$filters = ['all:Allt', 'W:Varningar', 'E:Fel'].map((x) => { const [k, t] = x.split(':'); return el('button', { type: 'button', 'aria-pressed': k === 'all' ? 'true' : 'false', onclick: () => this.setFilter(k) }, [t]); });
+    this.$find = el('input', { type: 'search', placeholder: 'grep', 'aria-label': 'Sök i loggen', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', oninput: () => { this.find = this.$find.value.trim().toLowerCase(); this.redraw(); } });
+    this.$filters = ['all:Allt', 'W:Varning', 'E:Fel'].map((x) => { const [k, t] = x.split(':'); return el('button', { type: 'button', 'aria-pressed': k === 'all' ? 'true' : 'false', onclick: () => this.setFilter(k) }, [t]); });
+    this.$findbar = el('div', { class: 'find', hidden: true }, [this.$find].concat(this.$filters));
     this.$chips = el('div', { class: 'chips', hidden: true });
-    this.$in = el('input', { type: 'text', placeholder: 'Skriv till kortet', 'aria-label': 'Skriv till kortet', autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'send', onkeydown: (e) => this.histKey(e) });
-
-    // Översikten: läget överst, sedan det som är fel och vad kortet är anslutet till.
-    this.$orb = el('span', { class: 'orb' }); this.$title = el('strong'); this.$sub = el('small');
-    this.$sum = el('button', { type: 'button', class: 'sum', onclick: () => { const v = this.now; if (v && v.key) this.showFinding(v.key); else if (v && v.tab) this.tab(v.tab); } }, [this.$orb, el('span', { class: 'tx' }, [this.$title, this.$sub])]);
-    this.$pulse = this.svg('pulse', '0 0 300 46'); this.$line = this.path(this.$pulse);
-    this.$tiles = el('div', { class: 'tiles' });
-    this.$hero = el('div', { class: 'card hero wait' }, [this.$sum, this.$pulse, this.$tiles]);
-    this.$latest = el('div', { class: 'card', hidden: true }); this.$net = el('div', { class: 'card p-net' });
-    this.$hem = view('hem'); [this.$hero, this.$latest, this.$net].forEach((n) => this.$hem.appendChild(n));
-    this.$fel = view('fel'); this.$kort = view('kort');
-
-    this.$app = el('div', { class: 'app', 'data-tab': 'hem' }, [
-      el('header', { class: 'top' }, [el('div', { class: 'who' }, [this.$who, this.$st]), this.$menu = el('button', { type: 'button', class: 'round', 'aria-label': 'Meny', 'aria-haspopup': 'true', onclick: () => this.menu() }, [icon('mer')])]),
-      this.$msg,
-      el('main', { class: 'body' }, [this.$hem,
-        el('section', { class: 'view p-log', role: 'tabpanel' }, [
-          el('div', { class: 'tools' }, [el('div', { class: 'find' }, [icon('sok'), this.$find])].concat(this.$filters)),
-          el('div', { class: 'term' }, [this.$scroll, this.$new]),
-          this.$chips,
-          el('form', { class: 'cmd', onsubmit: (e) => { e.preventDefault(); this.submit(); } }, [this.$in, el('button', { type: 'submit', 'aria-label': 'Skicka' }, [icon('skicka')])]),
-        ]), this.$fel, this.$kort]),
-      this.$keys = el('nav', { class: 'keys', role: 'tablist' }, [tab('hem', 'hem', 'Översikt'), tab('log', 'logg', 'Logg'), tab('fel', 'fel', 'Fel'), tab('kort', 'kort', 'Kortet')]),
-    ]);
+    this.$in = el('input', { id: 'e32in', type: 'text', 'aria-label': 'Skriv till kortet', autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'send', onkeydown: (e) => this.histKey(e) });
+    this.$prompt = el('label', { for: 'e32in', text: '$' });
+    this.$cmd = el('form', { class: 'cmd', hidden: true, onsubmit: (e) => { e.preventDefault(); this.submit(); } }, [this.$prompt, this.$in, el('button', { type: 'submit', 'aria-label': 'Skicka' }, [icon('skicka')])]);
+    this.$fel = el('div', { class: 'scroll' }); this.$net = el('div', { class: 'scroll' }); this.$kort = el('div', { class: 'scroll' }); this.$hem = el('div', { class: 'scroll' });
+    const canvas = el('canvas', { class: 'rain', 'aria-hidden': 'true' }); this.rain = new Rain(canvas);
+    this.$app = el('div', { class: 'app', 'data-tab': 'hem' }, [this.$boards, this.$keys,
+      el('main', { class: 'term' }, [canvas, this.$sum, this.$msg, view('hem', [this.$hem]),
+        view('log', [this.$findbar, el('div', { class: 'view', style: 'display:flex' }, [this.$scroll, this.$new]), this.$chips, this.$cmd]),
+        view('fel', [this.$fel]), view('net', [this.$net]), view('kort', [this.$kort])])]);
     this.$scroll.addEventListener('scroll', () => {
+      // Statusraden ändrar höjd ibland. Det är inte samma sak som att du har bläddrat uppåt.
+      if (this.$scroll.clientHeight !== this.high) { this.high = this.$scroll.clientHeight; if (this.follow) this.toEnd(); return; }
       const s = this.$scroll, at = s.scrollHeight - s.scrollTop - s.clientHeight < 40;
       if (at !== this.follow) { this.follow = at; if (at) this.unseen = 0; this.newButton(); }
     });
     this.$log.addEventListener('click', (e) => { const w = e.target.closest ? e.target.closest('.why') : null; if (w) this.showFinding(w.getAttribute('data-key')); });
-    empty(this.root).appendChild(this.$app); document.body.className = '';
-    this.beats = []; for (let i = 0; i < 60; i++) this.beats.push(0);
-    this.beat(); this.tab('hem'); this.drawFel(); this.drawNet(); this.drawKort(); this.verdict();
+    empty(this.root).appendChild(this.$app);
+    this.reset();
     let n = 0;
     this.tick = setInterval(() => { this.beat(); if (++n % 5 === 0) { this.drawNet(); this.verdict(); } }, 1000);
+  }
+  // Tomt bord inför ett nytt kort.
+  reset() {
+    this.src = null; this.lines = []; this.queue = []; this.partial = ''; this.info = null; this.mem = []; this.open = {}; this.st = this.stMsg = undefined; this.seenV = undefined; this.lastEvent = '';
+    this.diag.reset(); this.links.reset(); this.netKey = null; this.beats = []; for (let i = 0; i < 25; i++) this.beats.push(0);
+    this.filter = 'all'; this.find = this.$find.value = ''; this.$findbar.hidden = true; this.$chips.hidden = this.$cmd.hidden = true;
+    this.message(''); this.setFilter('all'); this.beat(); this.drawFel(); this.drawNet(); this.drawKort(); this.verdict(); this.keysFor();
+  }
+  keysFor() {
+    [].forEach.call(this.$keys.children, (b) => { const k = b.className; b.disabled = !this.src && k !== 'k-mer' || (k === 'k-upp' && !(this.src && this.src.canUpload)); });
   }
   tab(k) {
     this.$app.setAttribute('data-tab', k);
@@ -86,22 +89,97 @@ export class App {
     if (k === 'log' && this.follow) this.bottom();
     if (k === 'kort') this.drawKort();
   }
+  toggleFind() {
+    const show = this.$findbar.hidden || this.$app.getAttribute('data-tab') !== 'log';
+    this.tab('log'); this.$findbar.hidden = !show;
+    if (show) this.$find.focus(); else { this.find = this.$find.value = ''; this.setFilter('all'); }
+  }
+
+  // ---------- välj kort ----------
+  drawBoards() {
+    empty(this.$boards);
+    const sel = this.board && this.board.id;
+    this.list = boards();
+    if (this.board && !this.list.some((b) => b.id === sel)) this.list.unshift(this.board);
+    this.list.forEach((b) => {
+      const on = b.id === sel;
+      const n = el('button', { type: 'button', 'data-id': b.id, 'aria-selected': on ? 'true' : 'false', onclick: () => this.choose(b) }, [icon(b.icon), b.name, on && this.src && el('span', { class: 'dot ' + (this.st || '') })]);
+      this.$boards.appendChild(n);
+      if (on) setTimeout(() => { this.$boards.scrollLeft = n.offsetLeft - 60; }, 0);
+    });
+    this.$boards.appendChild(el('button', { type: 'button', 'data-id': 'add', 'aria-label': 'Lägg till kort', onclick: () => this.addBoard() }, [icon('plus'), 'Lägg till']));
+  }
+  async choose(b) {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      if (b.make) {
+        const s = b.make();
+        if (s.pick) { try { await s.pick(); } catch (e) { if (e.name !== 'NotFoundError' && e.name !== 'AbortError') this.message(e.message, 'Stäng', () => {}, true); return; } }
+        await this.use(b, s);
+      } else if (this.opts.here && this.opts.here(b)) await this.opts.start(b);
+      else { if (this.src) await this.src.stop(); this.board = b; setLast(b.id); this.reset(); this.guide(b); this.drawBoards(); }
+    } finally { this.busy = false; }
+  }
+  async use(b, src) {
+    if (this.src) await this.src.stop();
+    this.board = b; if (!src || src.kind !== 'text') setLast(b.id);
+    this.reset(); this.tab('log');
+    await this.connect(src);
+    this.drawBoards();
+  }
+  async addBoard() {
+    const a = el('input', { class: 'field', type: 'text', inputmode: 'url', placeholder: '192.168.1.42', 'aria-label': 'Kortets adress', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' });
+    const n = el('input', { class: 'field', type: 'text', placeholder: 'Namn', 'aria-label': 'Namn' });
+    if (!(await this.dialog('Lägg till kort', [el('p', { text: 'Kort som har biblioteket Esp32Terminal i sitt program.' }), a, n], 'Lägg till', a))) return;
+    const addr = cleanAddr(a.value); if (!addr) return;
+    addOwn(n.value.trim(), addr); this.drawBoards(); this.choose(this.list.filter((b) => b.addr === addr && b.own)[0]);
+  }
+  async changeAddr(b) {
+    const a = el('input', { class: 'field', type: 'text', inputmode: 'url', value: b.addr, 'aria-label': 'Kortets adress', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' });
+    if (!(await this.dialog('Adress till ' + b.name, [a], 'Spara', a))) return;
+    const addr = cleanAddr(a.value); if (!addr) return;
+    setAddr(b, addr); this.drawBoards(); this.choose(this.list.filter((x) => (b.own ? x.addr === addr : x.id === b.id))[0]);
+  }
+  home() {
+    const p = (t) => el('p', { text: t });
+    empty(this.$hem).appendChild(el('div', { class: 'pad hello' }, [el('pre', { text: LOGO, 'aria-hidden': 'true' }), p('ESP32 Terminal ' + VERSION), p('Välj ett kort längst upp.'),
+      p('Exempelkort visar hur det ser ut utan kort. Det kraschar med flit efter en halv minut.'), el('p', null, [el('span', { text: 'root@esp32:~$ ' }), el('span', { class: 'cur' })])]));
+    this.tab('hem'); this.rain.set(true); this.drawBoards();
+  }
+  // Safari låter inte den här sidan (https) prata med ett kort (http). Kortets egen sida måste öppnas först.
+  guide(b) {
+    const step = (n, t, s) => el('div', { class: 'step' }, [el('span', { text: n + '.' }), el('span', null, [t, s && el('small', { text: s })])]);
+    const copy = el('button', { type: 'button', class: 'btn two', onclick: () => copyText(bookmarklet(SITE)).then((ok) => { copy.textContent = ok ? 'Kopierad' : 'Det gick inte att kopiera'; }) }, ['Kopiera bokmärkets kod']);
+    const kids = [el('p', null, [el('span', { class: 'tag ok', text: '$ ' }), 'connect ' + b.addr]), el('div', { class: 'btns' }, [el('a', { class: 'btn', href: url(b) }, ['Öppna ' + b.name]), el('button', { type: 'button', class: 'btn two', onclick: () => this.changeAddr(b) }, ['Ändra adress'])])];
+    if (b.wifi) kids.push(el('p', { text: 'Anslut först mobilen till kortets eget Wi-Fi (' + b.wifi + '...).' }));
+    if (b.mark) kids.push(
+      el('p', { text: 'Kortets sida öppnas. Tryck på bokmärket Terminal där, så startar terminalen.' }),
+      el('p', { class: 'h', style: 'padding-left:0', text: 'Första gången: gör bokmärket' }),
+      step(1, 'Kopiera koden'), el('div', { class: 'btns' }, copy),
+      step(2, 'Spara den här sidan som bokmärke i Safari', 'Dela, sedan Lägg till bokmärke. Döp det till Terminal.'),
+      step(3, 'Byt adressen mot koden', 'Öppna bokmärkena, tryck Ändra och välj Terminal.'),
+      el('p', { text: 'Samma bokmärke fungerar för alla kort. Första gången på varje kort behöver mobilen internet.' }));
+    else kids.push(el('p', { text: 'Kortet visar terminalen själv. Fungerar det inte: kontrollera att mobilen är på samma Wi-Fi och att programmet har Esp32Terminal.' }), el('div', { class: 'btns' }, el('button', { type: 'button', class: 'btn two', onclick: () => { removeOwn(b.addr); this.board = null; setLast(''); this.home(); } }, ['Ta bort kortet'])));
+    empty(this.$hem).appendChild(el('div', { class: 'pad hello' }, kids));
+    this.tab('hem'); this.rain.set(false); this.$title.textContent = b.name; this.$sub.textContent = 'http://' + b.addr;
+  }
+
   svg(cls, box) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', cls); s.setAttribute('viewBox', box); s.setAttribute('preserveAspectRatio', 'none'); s.setAttribute('aria-hidden', 'true'); return s; }
   path(s) { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.appendChild(p); return p; }
   // Kortets puls: ett slag för varje sekund som kortet skrev något de senaste 60 sekunderna.
   beat() {
     this.beats.push(Math.min(1, (this.count || 0) / 3)); this.beats.shift(); this.count = 0;
     if (document.hidden) return;
-    let d = 'M0 30';
-    this.beats.forEach((b, i) => { const x = i * 5; d += b ? ` L${x + 1} 30 L${x + 2} ${30 - 8 - 18 * b} L${x + 3.2} ${32 + 9 * b} L${x + 4} 30` : ` L${x + 5} 30`; });
+    let d = 'M0 19';
+    this.beats.forEach((b, i) => { const x = i * 4; d += b ? ` L${x + .8} 19 L${x + 1.6} ${17 - 14 * b} L${x + 2.6} ${21 + 7 * b} L${x + 3.2} 19` : ` L${x + 4} 19`; });
     this.$line.setAttribute('d', d);
   }
 
   // ---------- källan ----------
   async connect(src) {
-    this.src = src;
-    this.$who.textContent = src.name;
-    this.$in.placeholder = src.kind === 'text' ? 'Sparad logg' : 'Skriv till kortet';
+    this.src = src; this.keysFor(); this.verdict();
+    this.$prompt.textContent = 'root@' + (src.host || src.kind) + ':~$'; this.$cmd.hidden = src.kind === 'text';
     empty(this.$chips);
     (src.commands || []).forEach((c) => this.$chips.appendChild(el('button', { type: 'button', onclick: () => this.run(c) }, [c])));
     this.$chips.hidden = !(src.commands || []).length;
@@ -113,7 +191,7 @@ export class App {
       link: (k, o) => { this.links.set(k, o, Date.now()); this.dirtyNet = true; this.wake(); },
       gone: (prefix, here) => { Object.keys(this.links.map).forEach((k) => { if (k.indexOf(prefix) === 0 && !here[k] && this.links.map[k].up) this.links.set(k, { up: false }, Date.now()); }); this.dirtyNet = true; this.wake(); },
       note: (t, l) => this.note(t, l),
-      event: (t, ok) => this.event(t, ok),
+      event: (t, ok) => { if (!this.uploading && !(Date.now() < this.quiet)) this.event(t, ok); },
       version: (v, trial) => this.version(v, trial),
       rebooted: () => { this.sep('Board restarted'); this.diag.booted({ at: Date.now(), id: this.nextId }); },
       previous: (why, lines, up) => this.previous(why, lines, up),
@@ -125,8 +203,7 @@ export class App {
     if (this.st === s && this.stMsg === m) return;
     const was = this.st;
     this.st = s; this.stMsg = m;
-    this.$st.textContent = STATE[s]; this.$st.className = 'st ' + s;
-    this.verdict();
+    this.rain.set(s !== 'up'); this.drawBoards(); this.verdict();
     if (s === 'down') { if (was === 'up') this.sep('Connection lost'); } else if (s === 'up' && was === 'down') this.sep('Connected again');
   }
   message(t, btn, fn, bad, good) {
@@ -142,28 +219,11 @@ export class App {
 
   // Svaret på "är något fel?", överst i översikten.
   verdict() {
-    const v = this.now = verdict({ state: this.st, message: this.stMsg, kind: this.src && this.src.kind, findings: this.diag.findings, links: this.links.list(), info: this.info, now: Date.now() });
-    const h = 'card hero ' + v.level;
-    if (this.$hero.className !== h) { this.$hero.className = h; empty(this.$orb).appendChild(icon(v.level === 'ok' ? 'ok' : v.level === 'wait' ? 'wifi' : 'fel')); }
-    if (!this.$orb.firstChild) this.$orb.appendChild(icon('wifi'));
+    const v = this.now = this.src ? verdict({ state: this.st, message: this.stMsg, kind: this.src.kind, findings: this.diag.findings, links: this.links.list(), info: this.info, now: Date.now() })
+      : { level: 'wait', title: this.board ? this.board.name : 'Inget kort valt', sub: this.board ? 'http://' + this.board.addr : 'Välj ett kort längst upp.' };
+    this.$sum.className = 'sum ' + v.level;
     if (this.$title.textContent !== v.title) this.$title.textContent = v.title;
     if (this.$sub.textContent !== v.sub) this.$sub.textContent = v.sub;
-    this.drawTiles();
-  }
-  drawTiles() {
-    const t = [], i = this.info || {}, L = this.links.list(), row = (k) => { const r = (i.rows || []).filter((x) => x[0] === k)[0]; return r && '' + r[1]; };
-    const w = L.filter((l) => l.kind === 'wifi')[0], z = L.filter((l) => l.kind === 'zigbee'), b = L.filter((l) => l.kind === 'ble')[0], cl = L.filter((l) => l.kind === 'client' && l.up).length;
-    if (w) t.push(['wifi', 'Wi-Fi', w.up ? (w.rssi ? cap(signalWord(w.rssi)) + ' signal' : 'Anslutet') : 'Nere', !w.up ? 'bad' : w.rssi && w.rssi < -75 ? 'mid' : '']);
-    if (z.length) { const on = z.filter((l) => l.up).length; t.push(['zigbee', 'Lampor', on + ' av ' + z.length + ' svarar', on < z.length ? 'bad' : '']); }
-    if (b) t.push(['ble', b.name, b.up ? 'Ansluten' : 'Inte ansluten', '']);
-    if (cl) t.push(['client', 'Anslutna till kortet', cl === 1 ? '1 enhet' : cl + ' enheter', '']);
-    if (i.heap) t.push(['minne', 'Ledigt minne', kb(i.heap), i.heap < 20000 ? 'bad' : i.heapMin && i.heapMin < 20000 ? 'mid' : '']);
-    if (row('Senaste start')) t.push(['start', 'Senaste start', cap(row('Senaste start')), /krasch|crash|vakthund|spänning/i.test(row('Senaste start')) ? 'mid' : '']);
-    if (row('Version')) t.push(['kort', 'Version', row('Version'), '']);
-    const key = JSON.stringify(t);
-    if (key === this.tilesKey) return;
-    this.tilesKey = key; empty(this.$tiles);
-    t.slice(0, 4).forEach((x) => this.$tiles.appendChild(el('div', { class: 'tile ' + x[3] }, [icon(x[0]), el('span', { text: x[1] }), el('b', { text: x[2] })])));
   }
 
   // ---------- rader ----------
@@ -219,22 +279,22 @@ export class App {
       while (over-- > 0) this.$log.removeChild(this.$log.firstChild);
       if (this.follow) this.toEnd(); else if (n) { this.unseen += n; this.newButton(); }
     }
-    this.$part.hidden = !this.partial;
-    if (this.partial) { this.$part.firstChild.firstChild.textContent = this.partial; if (this.follow) this.toEnd(); }
+    if (this.$m.textContent !== (this.partial || '')) { this.$m.textContent = this.partial || ''; if (this.follow) this.toEnd(); }
     if (this.freshFel) this.freshFel = null;
     if (this.dirtyFel) { this.dirtyFel = false; this.drawFel(); }
     if (this.dirtyNet) { this.dirtyNet = false; this.drawNet(); }
     this.verdict();
+    if (this.follow && q.length) this.toEnd();
   }
   node(l, into) {
-    if (l.from === 'sep') { into.appendChild(el('div', { class: 'sep', text: l.text + ', ' + clock(l.at) })); return; }
+    if (l.from === 'sep') { into.appendChild(el('div', { class: 'sep', text: '-- ' + l.text + ' ' + clock(l.at) })); return; }
     const m = el('span', { class: 'm' });
     if (this.find) this.mark(m, l.text); else m.textContent = l.text;
     into.appendChild(el('div', { class: 'l' + (l.level ? ' ' + l.level : '') + (l.from ? ' ' + l.from : '') + (l.old ? ' old' : ''), 'data-id': l.id }, [
-      !l.old && l.from !== 'ans' && el('span', { class: 't', text: clock(l.at) }), l.tag && el('span', { class: 'g', style: '--g:' + colorOf(l.tag), text: l.tag }), l.from === 'you' && el('span', { class: 'm', text: '> ' }), m]));
+      !l.old && l.from !== 'ans' && el('span', { class: 't', text: clock(l.at) }), l.tag && el('span', { class: 'g', text: l.tag }), l.from === 'you' && el('span', { class: 'm', text: '> ' }), m]));
     if (l.why && this.diag.byKey[l.why.key]) {
       const f = this.diag.byKey[l.why.key];
-      into.appendChild(el('button', { type: 'button', class: 'why', 'data-key': f.key }, [icon('tips'), el('div', null, [el('b', { text: f.title }), el('span', { text: f.fix[0] || f.why })])]));
+      into.appendChild(el('button', { type: 'button', class: 'why', 'data-key': f.key }, [el('b', { text: f.title }), el('span', { text: f.fix[0] || f.why })]));
     }
   }
   mark(m, t) {
@@ -288,30 +348,21 @@ export class App {
     if (bad) b.appendChild(el('span', { class: 'n', text: '' + bad }));
     const top = this.$fel.scrollTop;
     empty(this.$fel);
-    if (!all.length) this.$fel.appendChild(el('div', { class: 'card' }, [el('h2', { text: 'Inga fel' }), el('p', { text: 'Skriver kortet en felkod, kraschar eller tappar en anslutning visas det här, med vad det betyder och vad du kan göra.' })]));
-    else this.$fel.appendChild(el('div', { class: 'card' }, all.map((f) => this.finding(f))));
+    if (!all.length) this.$fel.appendChild(el('div', { class: 'ent ok' }, [el('span', { class: 'tag', text: '[ OK ]' }), el('span', { class: 'c' }, [el('b', { text: 'Inga fel' }), el('small', { text: 'Felkoder, krascher och tappade anslutningar visas här, med vad de betyder och vad du kan göra.' })])]));
+    all.forEach((f) => this.$fel.appendChild(this.finding(f)));
     this.$fel.scrollTop = top;
-    empty(this.$latest); this.$latest.hidden = !all.length;
-    if (all.length) {
-      this.$latest.appendChild(el('h2', null, ['Senaste felen', el('button', { type: 'button', onclick: () => this.tab('fel') }, ['Visa alla'])]));
-      all.slice(0, 3).forEach((f) => this.$latest.appendChild(el('button', { type: 'button', class: 'row', onclick: () => this.showFinding(f.key) }, this.felRow(f))));
-    }
-  }
-  felRow(f, open) {
-    return [el('span', { class: 'sq', style: '--c:' + (f.level === 'E' ? '#f0695f' : '#f2b544') }, icon(f.level === 'E' ? 'fel' : 'tips')),
-      el('span', { class: 'c' }, [el('b', { text: f.title }), el('small', { text: (f.count > 1 ? f.count + ' gånger, senast ' : 'Klockan ') + clock(f.last).slice(0, 5) })]),
-      open === undefined ? null : el('span', { class: 'chev' }, icon('ner'))];
   }
   finding(f) {
     const open = !!this.open[f.key];
-    const box = el('div', { class: 'f ' + f.level, 'data-key': f.key }, el('button', { type: 'button', class: 'row', 'aria-expanded': open ? 'true' : 'false', onclick: () => { this.open[f.key] = !open; this.drawFel(); } }, this.felRow(f, open)));
+    const box = el('div', { class: 'f', 'data-key': f.key }, el('button', { type: 'button', class: 'ent ' + f.level, 'aria-expanded': open ? 'true' : 'false', onclick: () => { this.open[f.key] = !open; this.drawFel(); } }, [
+      el('span', { class: 'tag', text: f.level === 'E' ? '[FAIL]' : '[WARN]' }), el('span', { class: 'c' }, [el('b', { text: f.title }), el('small', { text: clock(f.last).slice(0, 5) + (f.count > 1 ? ', ' + f.count + ' gånger' : '') + (f.code ? ', ' + f.code : '') + (open ? '' : ' ...') })])]));
     if (!open) return box;
     const more = el('div', { class: 'more' }, el('p', { text: f.why }));
     if (f.fix.length) more.appendChild(el('ul', null, f.fix.map((x) => el('li', { text: x }))));
-    if (f.code || f.addrs.length) more.appendChild(el('div', { class: 'tr', text: [f.code].concat(f.addrs.length ? trace(f, this.syms).slice(0, 16) : []).filter(Boolean).join('\n') }));
+    if (f.addrs.length) more.appendChild(el('div', { class: 'tr', text: trace(f, this.syms).slice(0, 16).map((t, i) => '#' + i + ' ' + t).join('\n') }));
     const last = f.lines.filter((x) => x > 0).slice(-1)[0];
-    if (last) more.appendChild(el('button', { type: 'button', class: 'act', onclick: () => this.goTo(last) }, ['Visa i loggen']));
-    if (f.addrs.length && !this.syms) more.appendChild(el('button', { type: 'button', class: 'act', onclick: () => this.pickElf() }, ['Visa funktionsnamn (.elf)']));
+    if (last) more.appendChild(el('button', { type: 'button', class: 'act', onclick: () => this.goTo(last) }, ['visa i loggen']));
+    if (f.addrs.length && !this.syms) more.appendChild(el('button', { type: 'button', class: 'act', onclick: () => this.pickElf() }, ['läs in .elf']));
     box.appendChild(more);
     return box;
   }
@@ -338,39 +389,37 @@ export class App {
     if (key === this.netKey) return;
     this.netKey = key;
     const n = empty(this.$net);
-    n.appendChild(el('h2', { text: 'Anslutningar' }));
-    if (!list.length) { n.appendChild(el('p', { text: 'Wi-Fi, lampor och andra enheter visas här när kortet har berättat om dem.' })); return; }
+    if (!list.length) n.appendChild(el('p', { class: 'none', text: 'Wi-Fi, lampor och andra enheter visas här när kortet har berättat om dem.' }));
     list.forEach((c) => {
-      const k = KIND[c.kind] || KIND.wifi, q = !c.up || !c.rssi ? 0 : c.rssi >= -55 ? 4 : c.rssi >= -67 ? 3 : c.rssi >= -75 ? 2 : 1;
-      n.appendChild(el('div', { class: 'row' }, [el('span', { class: 'sq' + (c.up ? '' : ' off'), style: '--c:' + k[1] }, icon(k[0])),
-        el('div', { class: 'c' }, [el('b', { text: c.name }),
-          c.up ? el('small', { text: cap([c.detail, c.ip, q ? signalWord(c.rssi) + ' signal' : ''].filter(Boolean).join(', ')) || 'Ansluten' })
-            : el('small', { class: c.kind === 'ble' ? '' : 'err', text: (c.kind === 'zigbee' ? 'Svarar inte' : 'Frånkopplad') + ' sedan ' + clock(c.since).slice(0, 5) })]),
-        q ? el('span', { class: 'bars' + (q < 3 ? ' low' : ''), role: 'img', 'aria-label': c.rssi + ' dBm' }, [1, 2, 3, 4].map((x) => el('i', { class: x <= q ? 'on' : '' }))) : null]));
+      const q = !c.up || !c.rssi ? 0 : c.rssi >= -55 ? 4 : c.rssi >= -67 ? 3 : c.rssi >= -75 ? 2 : 1, soft = !c.up && c.kind === 'ble';
+      n.appendChild(el('div', { class: 'ent ' + (c.up ? 'ok' : soft ? 'W' : 'E') }, [el('span', { class: 'tag', text: c.up ? '[ UP ]' : soft ? '[ -- ]' : '[DOWN]' }),
+        el('span', { class: 'c' }, [el('b', { text: c.name }), el('small', { text: c.up ? cap([c.detail, c.ip, q ? c.rssi + ' dBm, ' + signalWord(c.rssi) : ''].filter(Boolean).join(', ')) || 'Ansluten' : (c.kind === 'zigbee' ? 'Svarar inte' : 'Frånkopplad') + ' sedan ' + clock(c.since).slice(0, 5) })]),
+        q ? el('span', { class: 'sig', 'aria-hidden': 'true' }, ['▂▄▆█'.slice(0, q), el('i', { text: '▂▄▆█'.slice(q) })]) : null]));
     });
+    if (this.links.events.length) {
+      n.appendChild(el('p', { class: 'h', text: 'Händelser' }));
+      this.links.events.slice(0, 30).forEach((e) => n.appendChild(el('div', { class: 'ev' }, [el('time', { text: clock(e.at) }), el('span', { class: e.up ? '' : 'warn', text: e.text })])));
+    }
   }
 
   // ---------- kortet ----------
   gotInfo(i) {
-    this.info = i; this.$who.textContent = i.name || this.src.name; this.wake();
+    this.info = i; this.wake();
     if (i.heap) { this.mem.push({ at: Date.now(), v: i.heap }); if (this.mem.length > 240) this.mem.shift(); this.diag.memory(i.heap, i.heapMin, Date.now()); }
     if (this.$app.getAttribute('data-tab') === 'kort') this.drawKort();
   }
   drawKort() {
-    const top = this.$kort.scrollTop, n = empty(this.$kort), i = this.info, card = (t, kids) => n.appendChild(el('div', { class: 'card' }, [el('h2', { text: t })].concat(kids)));
-    if (!i) { card('Kortet', [el('p', { text: 'Uppgifterna visas när kortet svarar.' })]); return; }
-    if (this.src && this.src.canUpload) n.appendChild(el('div', { class: 'card' }, [el('div', { class: 'lead' }, [el('span', { class: 'sq' }, icon('upp')), el('div', { class: 'c' }, [el('h2', { text: 'Ny version' }), el('p', { text: 'Skicka en .bin-fil till kortet. Du får veta om den kom fram och om kortet verkligen startade med den.' })])]), el('div', { class: 'btns' }, el('button', { type: 'button', class: 'btn wide', onclick: () => this.pickFirmware() }, ['Välj fil']))]));
-    card('Om kortet', i.rows.map((r) => el('div', { class: 'kv' }, [el('span', { text: r[0] }), el('b', { text: cap('' + r[1]) })])));
+    const top = this.$kort.scrollTop, n = empty(this.$kort), i = this.info, h = (t) => n.appendChild(el('p', { class: 'h', text: t }));
+    const kv = (k, v, c) => n.appendChild(el('div', { class: 'kv' }, [el('span', { text: k }), el('i'), el('b', { class: c || '', text: v })]));
+    if (!i) { n.appendChild(el('p', { class: 'none', text: 'Uppgifterna visas när kortet svarar.' })); return; }
+    h(i.name); i.rows.forEach((r) => kv(r[0], cap('' + r[1])));
     if (this.mem.length > 1) {
-      const v = this.mem.map((m) => m.v), hi = Math.max.apply(null, v) * 1.05, a = this.mem[0].at, b = this.mem[this.mem.length - 1].at;
-      const s = this.svg('mem', '0 0 300 84'), pts = this.mem.map((m) => ((m.at - a) / (b - a || 1) * 300).toFixed(1) + ' ' + (82 - m.v / hi * 78).toFixed(1)).join(' L');
-      const f = this.path(s); f.setAttribute('d', 'M0 84 L' + pts + ' L300 84Z'); f.setAttribute('fill', 'rgba(62,168,207,.16)');
-      const l = this.path(s); l.setAttribute('d', 'M' + pts); l.setAttribute('fill', 'none'); l.setAttribute('stroke', '#3ea8cf'); l.setAttribute('stroke-width', '2.5'); l.setAttribute('vector-effect', 'non-scaling-stroke');
-      card('Ledigt minne', [s, el('div', { class: 'scale' }, [el('span', { text: clock(a).slice(0, 5) }), el('span', { text: kb(v[v.length - 1]) + ' nu' }), el('span', { text: clock(b).slice(0, 5) })])]);
+      const v = this.mem.slice(-36).map((m) => m.v), lo = Math.min.apply(null, v), hi = Math.max.apply(null, v), d = hi - lo || 1;
+      h('Ledigt minne'); n.appendChild(el('div', { class: 'graph', 'aria-hidden': 'true', text: v.map((x) => '▁▂▃▄▅▆▇█'[Math.min(7, Math.floor((x - lo) / d * 8))]).join('') }));
+      kv('Nu', kb(v[v.length - 1])); kv('Lägst', kb(lo)); kv('Högst', kb(hi));
     }
-    if (i.tasks && i.tasks.length) card('Uppgifternas minne', i.tasks.slice().sort((x, y) => x.left - y.left).map((t) => el('div', { class: 'kv' }, [el('span', { text: t.name }), el('b', { class: t.left < 300 ? 'err' : t.left < 700 ? 'warn' : '', text: t.left + ' byte kvar' + (t.left < 300 ? ', nästan slut' : '') })])));
-    if (this.links.events.length) card('Till- och frånkopplingar', this.links.events.slice(0, 20).map((e) => el('div', { class: 'ev' }, [el('time', { text: clock(e.at) }), el('span', { class: e.up ? '' : 'warn', text: e.text })])));
-    n.appendChild(el('p', { class: 'fine', text: 'ESP32 Terminal ' + VERSION }));
+    if (i.tasks && i.tasks.length) { h('Uppgifter, stack kvar'); i.tasks.slice().sort((x, y) => x.left - y.left).forEach((t) => kv(t.name, t.left + ' byte' + (t.left < 300 ? ', nästan slut' : ''), t.left < 300 ? 'err' : t.left < 700 ? 'warn' : '')); }
+    n.appendChild(el('p', { class: 'none', text: 'ESP32 Terminal ' + VERSION }));
     this.$kort.scrollTop = top;
   }
 
@@ -410,7 +459,7 @@ export class App {
       if (!sent) { this.message(''); this.event('Upload cancelled'); return; }
       this.lastEvent = ''; this.event('UPLOAD OK: ' + mb(f.size) + ' in ' + Math.round((Date.now() - t0) / 1000) + ' s. The board restarts now', true);
       await this.waitFor(sent, fail);
-    } catch (e) { fail('UPLOAD FAILED: ' + (e.name === 'AbortError' ? 'the board did not answer' : e.message)); } finally { this.uploading = false; }
+    } catch (e) { fail('UPLOAD FAILED: ' + (e.name === 'AbortError' ? 'the board did not answer' : e.message)); } finally { this.uploading = false; this.quiet = Date.now() + 15000; }
   }
   // Uppladdningen är bara halva svaret. Den andra är om kortet verkligen kör den nya versionen efteråt.
   async waitFor(sent, fail) {
@@ -434,23 +483,24 @@ export class App {
 
   // ---------- meny ----------
   menu() {
-    if (this.$sheet) return this.closeMenu();
-    const item = (t, f) => el('button', { type: 'button', onclick: () => { this.closeMenu(); f(); } }, [t]);
-    this.$sheet = el('div', { class: 'sheet', role: 'menu' }, [
-      item('Kopiera rapport till Claude', () => this.copyReport()),
-      item('Spara loggen som fil', () => saveText('esp32-logg-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.txt', this.lines.map(lineText).join('\n'))),
-      item('Läs in .elf (funktionsnamn)', () => this.pickElf()),
-      this.src && this.src.canUpload && item('Ladda upp ny version (.bin)', () => this.pickFirmware()),
-      item('Rensa loggen', () => this.clear()),
-      this.src && this.src.canReset && item('Starta om kortet', () => this.src.reset().catch((e) => this.note(e.message, 'E'))),
-      this.src && this.src.setBaud && item('Byt hastighet (' + this.src.baud + ')', () => this.pickBaud()),
-      this.opts.onExit && item('Koppla från', () => this.exit()),
-    ]);
-    this.$app.appendChild(this.$sheet);
-    this.offMenu = (e) => { if (this.$sheet && !this.$sheet.contains(e.target) && e.target !== this.$menu) this.closeMenu(); };
-    document.addEventListener('click', this.offMenu, true);
+    const s = this.src, item = (t, f) => el('button', { type: 'button', class: 'item', onclick: () => { this.root.removeChild(o); if (f) f(); } }, [t]);
+    const o = el('div', { class: 'over', onclick: (e) => { if (e.target === o) this.root.removeChild(o); } }, el('div', { class: 'box', role: 'dialog', 'aria-label': 'Mer' }, [
+      s && s.canReset && item('Starta om kortet', () => s.reset().catch((e) => this.note(e.message, 'E'))),
+      s && s.setBaud && item('Byt hastighet (' + s.baud + ')', () => this.pickBaud()),
+      s && item('Spara loggen som fil', () => saveText('esp32-logg-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.txt', this.lines.map(lineText).join('\n'))),
+      s && item('Rensa loggen', () => this.clear()),
+      s && item('Läs in .elf för funktionsnamn', () => this.pickElf()),
+      item('Förklara en sparad logg', () => this.pasteLog()),
+      this.board && this.board.addr && item('Ändra kortets adress', () => this.changeAddr(this.board)),
+      this.opts.exit && item('Till kortets vanliga sida', this.opts.exit),
+      item('Stäng'),
+    ]));
+    this.root.appendChild(o);
   }
-  closeMenu() { if (!this.$sheet) return; this.$app.removeChild(this.$sheet); this.$sheet = null; document.removeEventListener('click', this.offMenu, true); }
+  async pasteLog() {
+    const t = el('textarea', { class: 'field', rows: '7', placeholder: 'Klistra in rader här', 'aria-label': 'Logg att läsa', spellcheck: 'false' });
+    if ((await this.dialog('Förklara en sparad logg', [t], 'Förklara', t)) && t.value.trim()) this.use({ id: 'text', name: 'Sparad logg', icon: 'text' }, new TextSource(t.value));
+  }
   copyReport() {
     const t = report({ lines: this.lines, findings: this.diag.findings, links: this.links, info: this.info, syms: this.syms, source: this.src.name });
     return copyText(t).then((ok) => { if (ok) this.message('Rapporten är kopierad. Klistra in den i chatten med Claude. Lösenord som syns i loggen är dolda.', 'Stäng', () => {}); else { saveText('esp32-rapport.txt', t); this.message('Det gick inte att kopiera, så rapporten sparades som fil.', 'Stäng', () => {}); } });
@@ -460,17 +510,15 @@ export class App {
     const s = el('select', { class: 'field' }, BAUDS.map((b) => el('option', { value: b, selected: b === this.src.baud }, ['' + b])));
     this.dialog('Hastighet på USB-porten', [s], 'Byt').then((ok) => { if (ok) this.src.setBaud(+s.value); });
   }
-  async exit() { await this.src.stop(); clearInterval(this.tick); this.opts.onExit(); }
-
   ask(title, label, num, secret) {
     const i = el('input', { class: 'field', type: num || secret ? 'password' : 'text', inputmode: num ? 'numeric' : 'text', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': label });
     return this.dialog(title, [el('p', { text: label }), i], 'Fortsätt', i).then((ok) => (ok ? i.value : ''));
   }
   dialog(title, kids, yes, focus) {
     return new Promise((done) => {
-      const end = (v) => { this.$app.removeChild(box); done(v); };
-      const box = el('div', { class: 'ask', role: 'dialog', 'aria-label': title }, el('form', { onsubmit: (e) => { e.preventDefault(); end(true); } }, [el('h2', { text: title })].concat(kids, [el('div', { class: 'btns' }, [el('button', { class: 'btn two', type: 'button', onclick: () => end(false) }, ['Avbryt']), el('button', { class: 'btn', type: 'submit' }, [yes])])])));
-      this.$app.appendChild(box);
+      const end = (v) => { this.root.removeChild(box); done(v); };
+      const box = el('div', { class: 'over ask' }, el('form', { class: 'box', role: 'dialog', 'aria-label': title, onsubmit: (e) => { e.preventDefault(); end(true); } }, [el('h2', { text: title })].concat(kids, [el('div', { class: 'btns' }, [el('button', { class: 'btn two', type: 'button', onclick: () => end(false) }, ['Avbryt']), el('button', { class: 'btn', type: 'submit' }, [yes])])])));
+      this.root.appendChild(box);
       if (focus) setTimeout(() => focus.focus(), 50);
     });
   }

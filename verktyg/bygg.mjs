@@ -23,7 +23,7 @@ async function bundle(entry) {
 
 const [app, embed] = await Promise.all([bundle('main.js'), bundle('embed.js')]);
 
-const page = `<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Terminal"><meta name="theme-color" content="#090d16"><title>ESP32 Terminal</title><style>body{background:#090d16;color:#f2f5fa}</style></head><body><script>
+const page = `<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Terminal"><meta name="theme-color" content="#050706"><title>ESP32 Terminal</title><style>body{background:#050706;color:#3dff7c}</style></head><body><script>
 window.E32T_BUILTIN="${VERSION}";
 (function(){var L=window.localStorage,b=E32T_BUILTIN.split("."),v,a,i;try{v=(L.getItem("e32t.ver")||"0.0.0").split(".");a=L.getItem("e32t.app")}catch(e){return}
 for(i=0;i<3;i++)if(+v[i]!==+b[i])break;if(!a||i>2||+v[i]<+b[i])return;

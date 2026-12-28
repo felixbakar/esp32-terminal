@@ -1,6 +1,5 @@
 // En ruta som kommer upp när det finns en ny version av terminalen på GitHub.
 import { el } from './dom.js';
-import { icon } from './icons.js';
 import { VERSION, SITE } from '../version.js';
 
 export function newer(a, b) { const x = ('' + a).split('.'), y = ('' + b).split('.'); for (let i = 0; i < 3; i++) if ((+x[i] || 0) !== (+y[i] || 0)) return (+x[i] || 0) > (+y[i] || 0); return false; }
@@ -14,8 +13,8 @@ export function popup(v, notes, apply) {
     try { await apply(v); } catch (e) { say.textContent = 'Det gick inte att hämta den nya versionen. Kontrollera internet och försök igen.'; go.textContent = 'Försök igen'; go.disabled = false; }
   } }, ['Uppdatera']);
   const say = el('p', { text: 'Du har ' + VERSION + ', den nya är ' + v + '.' });
-  box = el('div', { class: 'pop' }, el('div', { class: 'popbox', role: 'dialog', 'aria-label': 'Ny version av terminalen' }, [
-    el('div', { class: 'lead' }, [el('span', { class: 'sq big' }, icon('upp')), el('div', { class: 'c' }, [el('h2', { text: 'Ny version finns' }), say])]),
+  box = el('div', { class: 'over pop' }, el('div', { class: 'box popbox', role: 'dialog', 'aria-label': 'Ny version av terminalen' }, [
+    el('h2', { text: 'Ny version finns' }), say,
     notes.length ? el('ul', null, notes.slice(0, 4).map((n) => el('li', { text: '' + n }))) : null,
     el('div', { class: 'btns' }, [el('button', { type: 'button', class: 'btn two', onclick: () => { later = v; close(); } }, ['Senare']), go]),
   ]));

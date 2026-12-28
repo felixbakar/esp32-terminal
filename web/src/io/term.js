@@ -5,7 +5,7 @@ import { post } from '../core/firmware.js';
 
 export class TermSource {
   constructor(base) {
-    this.kind = 'term'; this.name = 'Wi-Fi'; this.base = base || ''; this.since = 0; this.boot = null; this.n = 0;
+    this.kind = 'term';  this.host = 'esp32'; this.name = 'Wi-Fi'; this.base = base || ''; this.since = 0; this.boot = null; this.n = 0;
     this.commands = ['hjälp', 'info', 'uppgifter', 'wifi', 'sök', 'omstart']; this.canUpload = true;
   }
   static async probe(base) {

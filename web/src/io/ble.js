@@ -5,7 +5,7 @@ const S = '6e400001-b5a3-f393-e0a9-e50e24dcca9e', RX = '6e400002-b5a3-f393-e0a9-
 export const bleSupported = () => typeof navigator !== 'undefined' && !!navigator.bluetooth;
 
 export class BleSource {
-  constructor() { this.kind = 'ble'; this.name = 'Bluetooth'; this.commands = []; }
+  constructor() { this.kind = 'ble';  this.host = 'bluetooth'; this.name = 'Bluetooth'; this.commands = []; }
   async pick() { this.dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [S] }] }); }
   async start(cb) {
     this.cb = cb; this.wanted = true;

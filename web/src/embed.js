@@ -4,6 +4,7 @@ import { App } from './ui/app.js';
 import { findBoard } from './io/board.js';
 import { el, empty } from './ui/dom.js';
 import { watch } from './ui/update.js';
+import { boards } from './ui/boards.js';
 import { SITE } from './version.js';
 
 const own = !!window.E32T_BUILTIN;   // sidan kommer från Esp32Terminal, inte från bokmärket
@@ -29,11 +30,18 @@ async function boot() {
   document.head.appendChild(el('style', { text: css }));
   const root = el('div', { id: 'root' });
   document.body.appendChild(root);
-  const app = window.e32t = new App(root, own ? {} : { onExit: () => location.reload() });
-  app.state('wait');
+  let mine = null;
   const go = async () => {
-    try { const src = await findBoard('', hint); await app.connect(src); } catch (e) { app.state('down', e.message); app.message('Kortet hittades inte.', 'Försök igen', () => { app.state('wait'); go(); }, true); }
+    app.board = mine; app.reset(); app.src = { name: 'kortet', kind: 'wait', stop() {} }; app.tab('log'); app.state('wait');
+    try {
+      const src = await findBoard('', hint);
+      const id = src.kind === 'hem' || src.kind === 'navee' ? src.kind : 'here';
+      mine = boards().filter((b) => b.id === id)[0] || { id: 'here', name: 'Det här kortet', icon: 'kort' };
+      await app.use(mine, src);
+    } catch (e) { app.state('down', e.message); app.message('Kortet hittades inte.', 'Försök igen', go, true); }
   };
+  // Terminalen körs på kortets egen adress, så det kortet går att välja direkt. De andra öppnas på sin adress.
+  const app = window.e32t = new App(root, { here: (b) => mine && b.id === mine.id, start: go, exit: own ? null : () => location.reload() });
   go();
   watch(update);
 }

@@ -1,5 +1,12 @@
 # Ändringar
 
+## 1.2.0 (2026-12-28)
+
+- En enda skärm: välj kort längst upp, knappar under, svart terminal med grön text.
+- Terminalen minns vilket kort du valde. Adresser går att ändra och egna kort går att lägga till.
+- Rättat: loggen slutade följa med när raden överst ändrade höjd.
+- Rättat: beskedet om en lyckad uppdatering kom två gånger.
+
 ## 1.1.0 (2026-12-28)
 
 - Nytt utseende i samma stil som Hemstyrning. Översikten säger direkt om allt fungerar.

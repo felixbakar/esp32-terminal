@@ -21,7 +21,7 @@ const SCRIPT = [
 ];
 
 export class DemoSource {
-  constructor() { this.kind = 'demo'; this.name = 'Exempelkort'; this.commands = ['hjälp', 'info', 'omstart']; }
+  constructor() { this.kind = 'demo';  this.host = 'exempel'; this.name = 'Exempelkort'; this.commands = ['hjälp', 'info', 'omstart']; }
   start(cb) {
     this.cb = cb; this.t0 = Date.now(); this.heap = 268000; this.low = 241000;
     cb.state('up'); this.info(); this.iv = setInterval(() => this.info(), 2000);

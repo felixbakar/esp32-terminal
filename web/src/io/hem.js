@@ -7,7 +7,7 @@ const norm = (s) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 export class HemSource {
   constructor(base) {
-    this.kind = 'hem'; this.name = 'Hemstyrning'; this.base = base || ''; this.since = 0; this.n = 0; this.up = 0; this.devices = [];
+    this.kind = 'hem';  this.host = 'hemstyrning'; this.name = 'Hemstyrning'; this.base = base || ''; this.since = 0; this.n = 0; this.up = 0; this.devices = [];
     this.commands = ['hjälp', 'lampor', 'info', 'förra']; this.canUpload = true;
   }
   static async probe(base) {

@@ -54,7 +54,7 @@ void setup() {
   for (int i = 0; i < 40; i++) lang += "0123456789";
   Serial.println(lang);
   Terminal.varning("[prov] en varning");
-  ESP_LOGE("prov", "fel från ESP-IDF");
+  esp_log_write(ESP_LOG_ERROR, "prov", "E (%lu) prov: fel från ESP-IDF\n", (unsigned long)millis());   // ESP_LOGE byggs bort när Core Debug Level är None
 
   const char* K = "X-Term-Key: prov-1234\r\n";
   hamta("term", "GET", "/api/term", "", "");

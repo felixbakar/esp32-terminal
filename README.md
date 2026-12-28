@@ -4,10 +4,13 @@ Visar loggen från ett ESP32-kort i mobilen, säger om något är fel och förkl
 
 **Sidan:** https://felixbakar.github.io/esp32-terminal/
 
-- **Översikt:** allt fungerar, eller vad som är fel och vad du kan göra.
-- **Logg:** allt kortet skriver, med sökning och filter. Det terminalen själv skriver i loggen är på engelska.
+- **Överst** väljer du kort. Egna kort läggs till med plusknappen.
+- **Raden i terminalen** säger om allt fungerar, eller vad som är fel och vad du kan göra.
+- **Logg:** allt kortet skriver. Det terminalen själv skriver i loggen är på engelska.
 - **Fel:** felkoder, krascher och tappade anslutningar med förklaring. Med `.elf`-filen från bygget visas även funktionens namn.
-- **Kortet:** minne, uppgifter, senaste start, och uppladdning av en ny version med besked om den verkligen startade.
+- **Nätverk:** Wi-Fi, lampor, Bluetooth och enheter som är anslutna till kortet.
+- **Kortet:** minne, uppgifter och senaste start.
+- **Ladda upp:** en ny version, med besked om den verkligen startade.
 - **Kopiera rapport:** läge, fel och de senaste 300 raderna som text. Lösenord som står som `password: ...` eller liknande döljs.
 
 ## Så ansluter du
@@ -47,7 +50,7 @@ void setup() {
 - `Terminal.kommando("lampa", funktion, "hjälptext")` lägger till ett eget kommando.
 - Utan lösenord kan alla på samma Wi-Fi läsa loggen, men omstart, egna kommandon och uppladdning är avstängda. Trafiken går okrypterad över http.
 - En uppladdad version är på prov i 20 sekunder. Kraschar den, eller får den inget nätverk på 3 minuter, går kortet tillbaka till den förra. Det kräver en Partition Scheme med två programplatser (OTA).
-- Tar cirka 14 kB RAM och 40 kB flash utöver Wi-Fi.
+- Loggen tar 13 kB RAM och webbservern 8 kB. Sidan tar 36 kB flash.
 
 ## Bygga
 

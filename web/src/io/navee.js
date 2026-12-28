@@ -21,7 +21,7 @@ export function newText(old, now) {
 
 export class NaveeSource {
   constructor(base, wsUrl) {
-    this.kind = 'navee'; this.name = 'NAVEE'; this.base = base || '';
+    this.kind = 'navee';  this.host = 'navee'; this.name = 'NAVEE'; this.base = base || '';
     this.ws = wsUrl || 'ws://' + (location.hostname || '192.168.4.1') + ':81/';
     this.commands = ['hjälp', 'rapport']; this.logs = ''; this.mode = '';
   }

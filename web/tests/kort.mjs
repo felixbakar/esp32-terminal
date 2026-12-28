@@ -19,7 +19,7 @@ export async function hemstyrning(opt = {}) {
   const st = { seq: 0, lines: [], up0: Date.now() - 4000000, calls: {}, sets: [], pin: opt.pin || '', prev: opt.prev || [], reset: opt.reset || 'start',
     devices: [['Växt lampa', true, 38, -70], ['Slinga', false, 0, -81], ['Stjärnan', true, 12, -66]].map((d, i) => ({ id: '0x00124b00000000' + i, name: d[0], room: 'Vardagsrum', on: d[1], online: true, lqi: 90, rssi: d[3], mfr: '_TZ3000', model: 'TS011F', identified: true, short: 'a1b' + i, power: d[2], seen: 4 })) };
   st.log = (m, l) => { st.seq++; st.lines.push(Object.assign({ n: st.seq, t: Math.floor((Date.now() - st.up0) / 1000), e: Math.floor(Date.now() / 1000), m }, l ? { l } : {})); if (st.lines.length > 120) st.lines.shift(); };
-  st.restart = (why) => { if (why !== 'omstart') st.prev = st.lines.slice(-24).map((x) => ({ t: x.t, m: x.m, l: x.l })); st.seq = 0; st.lines = []; st.up0 = Date.now(); st.reset = why; st.log('[system] Hemstyrning ' + (st.version || '1.3.1') + ' startar (' + why + ')', 2); };
+  st.restart = (why) => { if (why !== 'omstart') st.prev = st.lines.slice(-24).map((x) => ({ t: x.t, m: x.m, l: x.l })); st.seq = 0; st.lines = []; st.up0 = Date.now(); st.reset = why; st.log('[system] Hemstyrning ' + (st.version || '1.3.1') + ' startar (' + why + ')', why === 'krasch' ? 2 : 0); };
   ['[system] Hemstyrning 1.3.1 startar (start)', '[lagring] LittleFS ok, 20480 av 1048576 byte används', '[zigbee] koordinator igång, kanal 25', '[wifi] uppkopplad 172.20.10.3, signal -61 dBm', '[webb] servern är igång'].forEach((m) => st.log(m));
   const s = http.createServer(async (q, r) => {
     const u = new URL(q.url, 'http://x'), p = u.pathname;
