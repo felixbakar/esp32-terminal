@@ -5,6 +5,8 @@ import { Diagnoser } from '../src/core/diagnose.js';
 import { Links } from '../src/core/links.js';
 import { mask, report } from '../src/core/report.js';
 import { demangle } from '../src/core/elf.js';
+import { inspect, english } from '../src/core/firmware.js';
+import { fakeFirmware } from './kort.mjs';
 import { NAVEE_REPORT } from './rapport.mjs';
 import { newText, readReport } from '../src/io/navee.js';
 
@@ -99,6 +101,10 @@ test('omstart om och om igen', () => {
   for (let i = 0; i < 4; i++) feed(d, 'ESP-ROM:esp32c6-20220919\nrst:0x3 (LP_SW_HPSYS),boot:0xc (SPI_FAST_FLASH_BOOT)', 1000 + i * 4000);
   assert.equal(d.findings[0].title, 'Kortet startar om hela tiden');
 });
+test('en krasch som redan är förklarad räknas inte en gång till efter omstarten', () => {
+  const d = new Diagnoser(); feed(d, "Guru Meditation Error: Core  0 panic'ed (Load access fault). Exception was unhandled.\nRebooting...", 1000); feed(d, '[system] Hemstyrning 1.3.1 startar (krasch)', 4000);
+  assert.equal(d.findings.length, 1);
+});
 test('en normal start och Hemstyrnings vanliga rader ger inga fel', () => {
   assert.deepEqual(titles(`ESP-ROM:esp32c6-20220919
 Build:Sep 19 2022
@@ -164,6 +170,15 @@ test('GhostESP skickar hela loggen varje gång, bara det nya läses', () => {
   assert.equal(newText(old, 'rensad\n'), 'rensad\n');
 });
 
+test('filen läses innan den skickas', () => {
+  const f = inspect(fakeFirmware({ chip: 13, build: 'a1b2c3d4', hem: '1.3.2' }));
+  assert.deepEqual([f.app, f.chip, f.build, f.hem, f.version, f.why], [true, 'ESP32-C6', 'a1b2c3d4', true, '1.3.2', '']);
+  assert.equal(inspect(fakeFirmware({ chip: 5, build: '00000000' })).hem, false);
+  assert.match(inspect(new Uint8Array([0x50, 0x4b, 3, 4, 0]).buffer).why, /zip/);
+  assert.match(inspect(new Uint8Array(5000).fill(1).buffer).why, /not an ESP32/);
+  const boot = new Uint8Array(20000); boot[0] = 0xe9; assert.match(inspect(boot.buffer).why, /merged/);
+  assert.equal(english('Filen är inte Hemstyrning-firmware. Välj hemstyrning.ino.bin'), 'this file is not Hemstyrning firmware');
+});
 test('kraschrapporten från NAVEE', () => {
   const r = readReport(NAVEE_REPORT);
   assert.deepEqual([r.up, r.heap, r.heapMin, r.tasks.length], [125, 143220, 98012, 5]);

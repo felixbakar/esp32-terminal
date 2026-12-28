@@ -3,7 +3,9 @@
 #include "page.h"
 
 #include <Network.h>
+#include <Update.h>
 #include <vector>
+#include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -56,6 +58,7 @@ static uint32_t s_boot;
 static esp_reset_reason_t s_reset;
 static String s_name, s_pass;
 static httpd_handle_t s_http = nullptr;
+static bool s_trial = false;    // en ny version som inte är godkänd än
 static bool s_kept = false;     // RTC-minnet är genomgånget och får skrivas över
 
 static Piece* ring() {
@@ -388,6 +391,9 @@ static esp_err_t onInfo(httpd_req_t* r) {
   o.f(",\"chip\":\"%s v%u.%u\",\"cores\":%u,\"mhz\":%u,\"flash\":%lu,\"psram\":%lu", ESP.getChipModel(), ESP.getChipRevision() / 100, ESP.getChipRevision() % 100, ESP.getChipCores(), (unsigned)ESP.getCpuFreqMHz(), (unsigned long)ESP.getFlashChipSize(), (unsigned long)ESP.getPsramSize());
   o.f(",\"sketch\":%lu,\"slot\":%lu,\"heap\":%lu,\"heapMin\":%lu,\"heapBig\":%lu", (unsigned long)sketchSize(), (unsigned long)(run ? run->size : 0), (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMinFreeHeap(), (unsigned long)ESP.getMaxAllocHeap());
   o.f(",\"up\":%lu,\"reset\":\"%s\",\"boot\":%lu,\"prev\":%u", (unsigned long)(esp_timer_get_time() / 1000000), resetName(s_reset), (unsigned long)s_boot, (unsigned)s_prev.size());
+  char id[9] = "";
+  esp_app_get_elf_sha256(id, sizeof id);
+  o.f(",\"build\":\"%s\",\"trial\":%s", id, s_trial ? "true" : "false");
   o.f(",\"core\":\"%s\",\"idf\":\"%s\"", ESP_ARDUINO_VERSION_STR, esp_get_idf_version());
 #if SOC_TEMP_SENSOR_SUPPORTED
   float c = temperatureRead();
@@ -414,6 +420,94 @@ static esp_err_t onInfo(httpd_req_t* r) {
   for (auto& t : tasks()) { o.f("%s{\"n\":", first ? "" : ","); o.str(t.name); o.f(",\"s\":%lu}", (unsigned long)t.left); first = false; }
   o.f("]}");
   return o.end();
+}
+
+// ---------------- ny version från webbsidan ----------------
+// En version som skickats över Wi-Fi är på prov tills nätverket har fungerat i 20 sekunder.
+// Kraschar den vid start, eller får den inte igång nätverket på tre minuter, går kortet tillbaka till den förra.
+extern "C" __attribute__((weak)) bool verifyRollbackLater() { return true; }
+static bool netUp() {
+#if SOC_WIFI_SUPPORTED
+  wifi_mode_t m = WiFi.getMode();
+  if (WiFi.status() == WL_CONNECTED || m == WIFI_MODE_AP || m == WIFI_MODE_APSTA) return true;
+#endif
+  return Network.isOnline();
+}
+static void trialTick(void* arg) {
+  static uint8_t good = 0;
+  static uint16_t secs = 0;
+  if (!s_trial) return;
+  secs++;
+  good = netUp() ? good + 1 : 0;
+  if (good >= 20) {
+    s_trial = false;
+    esp_ota_mark_app_valid_cancel_rollback();
+    sayf(0, "[upload] the new version works and is kept");
+  } else if (secs >= 180) {
+    s_trial = false;
+    sayf(2, "[upload] FAILED: no network for 3 minutes, going back to the previous version");
+    esp_ota_mark_app_invalid_rollback_and_reboot();
+    esp_ota_mark_app_valid_cancel_rollback();   // hit kommer vi bara om det inte finns någon tidigare version
+  }
+}
+static void trialStart() {
+  esp_ota_img_states_t st;
+  const esp_partition_t* p = esp_ota_get_running_partition();
+  s_trial = p && esp_ota_get_state_partition(p, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
+  if (!s_trial) return;
+  static esp_timer_handle_t t;
+  const esp_timer_create_args_t a = { .callback = trialTick, .arg = nullptr, .dispatch_method = ESP_TIMER_TASK, .name = "trial", .skip_unhandled_events = true };
+  if (esp_timer_create(&a, &t) == ESP_OK) esp_timer_start_periodic(t, 1000000);
+}
+static void restartSoon() {
+  static esp_timer_handle_t t;
+  const esp_timer_create_args_t a = { .callback = [](void*) { esp_restart(); }, .arg = nullptr, .dispatch_method = ESP_TIMER_TASK, .name = "omstart", .skip_unhandled_events = true };
+  if (esp_timer_create(&a, &t) == ESP_OK) esp_timer_start_once(t, 800000);   // svaret ska hinna fram först
+}
+static esp_err_t onUpdate(httpd_req_t* r) {
+  if (!allowed(r)) return ESP_OK;
+  char x[4] = "";
+  if (httpd_req_get_hdr_value_str(r, "X-Term", x, sizeof x) != ESP_OK || strcmp(x, "1")) return say(r, "403 Forbidden", "missing X-Term");
+  if (!s_pass.length()) return say(r, "403 Forbidden", "uploads need a password. Set one with Terminal.begin(\"your password\")");
+  const size_t total = r->content_len, BUF = 4096;
+  if (total < 1024) return say(r, "400 Bad Request", "the file is empty");
+  char* b = (char*)malloc(BUF);
+  if (!b) return say(r, "500 Internal Server Error", "not enough memory on the board");
+  sayf(0, "[upload] receiving %u kB", (unsigned)(total / 1024));
+  String err;
+  size_t got = 0;
+  bool begun = false;
+  int quiet = 0;
+  while (got < total && !err.length()) {
+    // Fyll bufferten, så att filhuvudet säkert är med i den första biten.
+    size_t n = 0, want = min(BUF, total - got);
+    while (n < want) {
+      int k = httpd_req_recv(r, b + n, want - n);
+      if (k == HTTPD_SOCK_ERR_TIMEOUT && ++quiet < 5) continue;
+      if (k <= 0) { err = "the connection was lost"; break; }
+      quiet = 0;
+      n += k;
+    }
+    if (err.length()) break;
+    if (!begun) {
+      if ((uint8_t)b[0] != 0xE9 || memcmp(b + 32, "\x32\x54\xcd\xab", 4)) { err = "this is not an ESP32 program file"; break; }
+      if (!Update.begin(total)) { err = Update.errorString(); break; }
+      begun = true;
+    }
+    if (Update.write((uint8_t*)b, n) != n) err = Update.errorString();
+    got += n;
+  }
+  free(b);
+  if (!err.length() && !Update.end()) err = Update.errorString();   // kontrollerar hela filen och byter programplats
+  if (err.length()) {
+    if (begun) Update.abort();
+    sayf(2, "[upload] FAILED: %s", err.c_str());
+    say(r, "400 Bad Request", err.c_str());
+    return got < total ? ESP_FAIL : ESP_OK;     // resten av filen läses inte, så anslutningen stängs
+  }
+  sayf(0, "[upload] OK, %u bytes received and verified", (unsigned)got);
+  restartSoon();
+  return say(r, "200 OK", "OK");
 }
 
 // ---------------- kommandon ----------------
@@ -465,9 +559,7 @@ static String run(const String& in) {
 #endif
   if (low == "omstart") {
     if (!s_pass.length()) return NEEDS_PASS;
-    static esp_timer_handle_t t;
-    const esp_timer_create_args_t a = { .callback = [](void*) { esp_restart(); }, .arg = nullptr, .dispatch_method = ESP_TIMER_TASK, .name = "omstart", .skip_unhandled_events = true };
-    if (esp_timer_create(&a, &t) == ESP_OK) esp_timer_start_once(t, 600000);   // svaret ska hinna fram först
+    restartSoon();
     return "Kortet startar om.";
   }
   return "Okänt kommando. Skriv hjälp.";
@@ -507,6 +599,7 @@ bool Esp32Terminal::begin(const char* password, uint16_t port) {
     WiFi.onEvent(onNet);
 #endif
   }
+  trialStart();
   Network.begin();              // webbservern kraschar om nätverksdelen inte finns
 
   httpd_config_t c = HTTPD_DEFAULT_CONFIG();
@@ -528,6 +621,7 @@ bool Esp32Terminal::begin(const char* password, uint16_t port) {
     { .uri = "/api/log", .method = HTTP_GET, .handler = onLog, .user_ctx = nullptr },
     { .uri = "/api/info", .method = HTTP_GET, .handler = onInfo, .user_ctx = nullptr },
     { .uri = "/api/cmd", .method = HTTP_POST, .handler = onCmd, .user_ctx = nullptr },
+    { .uri = "/api/update", .method = HTTP_POST, .handler = onUpdate, .user_ctx = nullptr },
   };
   for (auto& x : u) httpd_register_uri_handler(s_http, &x);
   return true;

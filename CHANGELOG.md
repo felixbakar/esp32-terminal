@@ -1,0 +1,14 @@
+# Ändringar
+
+## 1.1.0 (2026-12-28)
+
+- Nytt utseende i samma stil som Hemstyrning. Översikten säger direkt om allt fungerar.
+- Skicka en ny version till Hemstyrning eller ett kort med Esp32Terminal. Loggen säger på engelska om filen kom fram och om kortet verkligen startade med den.
+- Besked om uppladdningar som gjorts från kortets egen sida, och om versionen har ändrats sedan sist.
+- En ruta kommer upp när terminalen kan uppdateras.
+- Rättat: vissa meddelanden i loggen lade sig över hela skärmen.
+- Rättat: `ESP_ERR_WIFI_TX_DISALLOW` hade fel nummer i listan. Hittat i kontrollen mot Espressifs filer.
+
+## 1.0.0 (2026-12-28)
+
+- Första versionen: terminal, felkoder på svenska, Hemstyrning, NAVEE, GhostESP, USB, Bluetooth och biblioteket Esp32Terminal.

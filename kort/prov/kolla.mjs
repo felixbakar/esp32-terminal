@@ -1,8 +1,9 @@
 // Läser utskriften från Sjalvtest i emulatorn och kontrollerar den med samma kod som webbsidan använder.
-//   node kort/prov/kolla.mjs utskrift.txt Sjalvtest.ino.elf
+//   node kort/prov/kolla.mjs utskrift.txt Sjalvtest.ino.elf Sjalvtest.ino.bin
 import { readFileSync } from 'node:fs';
 import { parseLine } from '../../web/src/core/parse.js';
 import { Diagnoser } from '../../web/src/core/diagnose.js';
+import { inspect } from '../../web/src/core/firmware.js';
 import { readElf, lookup } from '../../web/src/core/elf.js';
 
 const raw = readFileSync(process.argv[2], 'utf8'), elf = readFileSync(process.argv[3]);
@@ -34,7 +35,7 @@ T(body(parts.eko[0]) === 'eko hej på dig', 'eget kommando: ' + body(parts.eko[0
 T(/403/.test(head(parts.fjarr[0])), 'kommando utan X-Term ska nekas');
 T(/200|405/.test(head(parts.sida[0])), 'sidan');
 
-T(parts.logg.length === 2, 'kortet startade om efter kraschen');
+T(parts.logg.length === 3, 'kortet startade om efter kraschen');
 const after = json('logg', 1).lines, crash = after.find((x) => /förra körningen kraschade/.test(x.m));
 T(crash && crash.l === 2, 'kraschen finns i loggen efter omstarten');
 T(json('info', 1).reset === 'PANIC', 'orsaken till omstarten');
@@ -55,6 +56,14 @@ T(usb.findings.some((f) => /skrev till minne|pekare/.test(f.title + f.why) && f.
 const full = json('full', 0);
 T(full.lost > 0 && full.lines[full.lines.length - 1].m === '[prov] fyller 149', 'full logg: ' + full.lost + ' tappade');
 T(full.lines.every((x, k) => !k || x.n > full.lines[k - 1].n), 'raderna i ordning');
+const bin = readFileSync(process.argv[4]), fw = inspect(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
+T(fw.app && i.chip.startsWith(fw.chip) && fw.build === i.build, 'filen känns igen: ' + JSON.stringify(fw) + ' kortet: ' + i.chip + ' ' + i.build);
+T(/400/.test(head(parts.felfil[0])) && /not an ESP32 program/.test(parts.felfil[0]), 'fel fil nekas: ' + parts.felfil[0].slice(-80));
+T(/200 OK/.test(head(parts.uppladdning[0])), 'uppladdningen: ' + parts.uppladdning[0].slice(-120));
+const ny = json('info', 2);
+T(ny.reset === 'SW' && ny.trial === true && ny.build === i.build, 'den nya versionen är på prov: ' + JSON.stringify([ny.reset, ny.trial, ny.build]));
+T(/PLATS app1/.test(raw), 'kortet startade från den andra programplatsen');
+T(json('logg', 2).lines.length > 0, 'loggen efter uppdateringen');
 T(/KLART/.test(raw), 'provet kördes klart');
 console.log((n - bad) + ' av ' + n + ' kontroller godkända');
 process.exit(bad ? 1 : 0);

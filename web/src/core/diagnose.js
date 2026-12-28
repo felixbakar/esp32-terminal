@@ -239,6 +239,9 @@ export class Diagnoser {
     let m;
     if ((m = RE_REASON_SV.exec(t))) {
       this.booted(line);
+      // Har kraschen redan förklarats räcker det. Annars blir samma händelse två fel.
+      const known = m[1] === 'spänningsfall' ? null : this.findings.filter((f) => /^crash:/.test(f.key) && line.at - f.last < 60000)[0];
+      if (known) return known;
       const map = { krasch: 'PANIC', watchdog: 'WDT', 'spänningsfall': 'BROWNOUT' };
       const r = RESET[map[m[1]]];
       return this.add({ key: 'reset:' + m[1], level: 'E', title: r[0], why: 'Det hände före den senaste starten.', fix: ['Läs de sista raderna före omstarten'] }, line);

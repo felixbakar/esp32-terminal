@@ -61,8 +61,8 @@ jobs:
             arduino-cli compile --fqbn esp32:esp32:$1:FlashMode=dio,PartitionScheme=min_spiffs --library kort/Esp32Terminal --output-dir /tmp/ut-$1 kort/prov/Sjalvtest >/dev/null
             cp /tmp/ut-$1/Sjalvtest.ino.merged.bin /tmp/$1.bin; truncate -s 4M /tmp/$1.bin
             q=$(find /tmp/q/$2 -name "qemu-system-$3" | head -1)
-            timeout 150 "$q" -nographic -machine $1 -drive file=/tmp/$1.bin,if=mtd,format=raw -serial file:/tmp/$1.txt -monitor none & pid=$!
-            for i in $(seq 140); do sleep 1; grep -q KLART /tmp/$1.txt 2>/dev/null && break; done; kill $pid 2>/dev/null || true
-            echo "== $1"; node kort/prov/kolla.mjs /tmp/$1.txt /tmp/ut-$1/Sjalvtest.ino.elf || { st=1; echo "::group::utskrift $1"; head -c 12000 /tmp/$1.txt; echo; echo "::endgroup::"; }
+            timeout 250 "$q" -nographic -machine $1 -drive file=/tmp/$1.bin,if=mtd,format=raw -serial file:/tmp/$1.txt -monitor none & pid=$!
+            for i in $(seq 240); do sleep 1; grep -q KLART /tmp/$1.txt 2>/dev/null && break; done; kill $pid 2>/dev/null || true
+            echo "== $1"; node kort/prov/kolla.mjs /tmp/$1.txt /tmp/ut-$1/Sjalvtest.ino.elf /tmp/ut-$1/Sjalvtest.ino.bin || { st=1; echo "::group::utskrift $1"; head -c 12000 /tmp/$1.txt; echo; echo "::endgroup::"; }
           done
           exit $st

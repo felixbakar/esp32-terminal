@@ -58,13 +58,14 @@ export class NaveeSource {
     if (m.t === 'hello') {
       this.fails = 0;
       const mode = m.mode === 'research' ? 'ghost' : 'navee';
-      if (this.mode && this.mode !== mode) cb.note('Kortet bytte läge till ' + (mode === 'ghost' ? 'Wireless Research' : 'NAVEE') + '.');
+      if (this.mode && this.mode !== mode) cb.note('Board switched to ' + (mode === 'ghost' ? 'Wireless Research' : 'NAVEE'));
       this.mode = mode; this.ssid = m.ssid; this.fw = m.fw;
       this.name = mode === 'ghost' ? 'Wireless Research' : 'NAVEE';
       this.rows = [['Läge', this.name], ['Kort', m.board], ['Version', m.fw]];
       if (m.safe) cb.line('säkert läge efter flera krascher i rad', { tag: 'system', level: 'E' });
       cb.info({ name: this.name, rows: this.rows });
       cb.link('ap', { kind: 'ap', name: 'Kortets eget Wi-Fi', detail: m.ssid, ip: '192.168.4.1', up: true });
+      cb.version(m.fw, m.trial);
       const t = this.token();
       if (t) this.tx({ op: 'auth', token: t }); else this.pair();
     } else if (m.t === 'auth') {
@@ -80,6 +81,8 @@ export class NaveeSource {
       cb.link('ble', { kind: 'ble', name: 'Scootern', detail: m.addr || '', up: m.state === 'connected' });
     } else if (m.t === 'pkt') cb.line((m.dir === 'tx' ? 'skickat ' : 'mottaget ') + m.chr + ' ' + m.hex.replace(/(..)/g, '$1 ').trim().toUpperCase(), { tag: 'paket', level: 'D' });
     else if (m.t === 'result' && !m.old) cb.line((NAMES[m.op] || m.op) + ': ' + (m.ok ? (m.confirmed ? 'kvitterat av scootern' : 'skickat, inget kvitto') : 'misslyckades, ' + m.why), { tag: 'kommando', level: m.ok ? 'I' : 'E' });
+    else if (m.t === 'kept') cb.event('UPDATE OK: version ' + this.fw + ' works and is kept', true);
+    else if (m.t === 'back' && !m.ok) cb.event('GOING BACK FAILED: ' + (m.why || 'unknown reason'), false);
     else if (m.t === 'st') this.status(m);
   }
   status(m) {

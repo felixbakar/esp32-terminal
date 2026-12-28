@@ -4,6 +4,7 @@ import { App } from './ui/app.js';
 import { start } from './ui/start.js';
 import { TextSource } from './io/paste.js';
 import { el } from './ui/dom.js';
+import { watch } from './ui/update.js';
 
 document.head.appendChild(el('style', { text: css }));
 const root = document.getElementById('root');
@@ -15,5 +16,6 @@ function open(src) {
   window.e32t = app;
 }
 home();
+watch(async () => { location.reload(); });
 window.e32tText = (t) => open(new TextSource(t));
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

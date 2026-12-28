@@ -42,7 +42,7 @@ export const ESP_ERR = {
   0x300b: ['ESP_ERR_WIFI_PASSWORD', 'Wi-Fi-lösenordet är ogiltigt (minst 8 tecken).'],
   0x300c: ['ESP_ERR_WIFI_TIMEOUT', 'Wi-Fi svarade inte i tid.'],
   0x300f: ['ESP_ERR_WIFI_NOT_CONNECT', 'Kortet är inte anslutet till Wi-Fi.'],
-  0x3014: ['ESP_ERR_WIFI_TX_DISALLOW', 'Kortet får inte sända just nu.'],
+  0x3016: ['ESP_ERR_WIFI_TX_DISALLOW', 'Kortet får inte sända just nu.'],
   0x6001: ['ESP_ERR_FLASH_OP_FAIL', 'Skrivning eller radering i flashminnet misslyckades.'],
   0x6002: ['ESP_ERR_FLASH_OP_TIMEOUT', 'Flashminnet svarade inte i tid.'],
   0x7001: ['ESP_ERR_HTTP_MAX_REDIRECT', 'Sidan skickade vidare för många gånger.'],

@@ -11,10 +11,11 @@ const esbuild = createRequire(import.meta.url)('esbuild');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = join(root, 'web/src'), pub = join(root, 'web/public'), dist = join(root, 'dist');
 const VERSION = /VERSION = '([\d.]+)'/.exec(readFileSync(join(src, 'version.js'), 'utf8'))[1];
+const NEWS = [...readFileSync(join(src, 'version.js'), 'utf8').split('NEWS = [')[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
 const SITE = /SITE = '([^']+)'/.exec(readFileSync(join(src, 'version.js'), 'utf8'))[1];
 
 // iPad Air 1 stannar på iOS 12, så koden får inte vara nyare än så.
-const css = { name: 'css', setup(b) { b.onLoad({ filter: /\.css$/ }, async (a) => ({ contents: (await esbuild.transform(readFileSync(a.path, 'utf8').replaceAll('SITE_URL', SITE), { loader: 'css', minify: true, target: ['ios12'] })).code, loader: 'text' })); } };
+const css = { name: 'css', setup(b) { b.onLoad({ filter: /\.css$/ }, async (a) => ({ contents: (await esbuild.transform(readFileSync(a.path, 'utf8'), { loader: 'css', minify: true, target: ['ios12'] })).code, loader: 'text' })); } };
 async function bundle(entry) {
   const r = await esbuild.build({ entryPoints: [join(src, entry)], bundle: true, minify: true, format: 'iife', target: ['ios12', 'chrome70'], supported: { destructuring: true }, charset: 'utf8', write: false, plugins: [css], legalComments: 'none' });
   return r.outputFiles[0].text;
@@ -22,7 +23,7 @@ async function bundle(entry) {
 
 const [app, embed] = await Promise.all([bundle('main.js'), bundle('embed.js')]);
 
-const page = `<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Terminal"><meta name="theme-color" content="#16258a"><title>ESP32 Terminal</title><style>body{background:#0a1248;color:#e3e8ff}</style></head><body><script>
+const page = `<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Terminal"><meta name="theme-color" content="#090d16"><title>ESP32 Terminal</title><style>body{background:#090d16;color:#f2f5fa}</style></head><body><script>
 window.E32T_BUILTIN="${VERSION}";
 (function(){var L=window.localStorage,b=E32T_BUILTIN.split("."),v,a,i;try{v=(L.getItem("e32t.ver")||"0.0.0").split(".");a=L.getItem("e32t.app")}catch(e){return}
 for(i=0;i<3;i++)if(+v[i]!==+b[i])break;if(!a||i>2||+v[i]<+b[i])return;
@@ -42,7 +43,7 @@ for (const f of ['index.html', 'sw.js']) writeFileSync(join(dist, f), readFileSy
 writeFileSync(join(dist, 'app.js'), app);
 writeFileSync(join(dist, 'embed.js'), embed);
 writeFileSync(join(dist, 'kort.html'), page);
-writeFileSync(join(dist, 'version.json'), JSON.stringify({ version: VERSION }) + '\n');
+writeFileSync(join(dist, 'version.json'), JSON.stringify({ version: VERSION, notes: NEWS }) + '\n');
 
 if (!process.argv.includes('--kolla')) {
   const gz = gzipSync(page, { level: 9 });

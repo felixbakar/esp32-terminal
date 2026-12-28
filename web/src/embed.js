@@ -3,11 +3,10 @@ import css from './ui/style.css';
 import { App } from './ui/app.js';
 import { findBoard } from './io/board.js';
 import { el, empty } from './ui/dom.js';
-import { VERSION, SITE } from './version.js';
+import { watch } from './ui/update.js';
+import { SITE } from './version.js';
 
 const own = !!window.E32T_BUILTIN;   // sidan kommer från Esp32Terminal, inte från bokmärket
-
-function newer(a, b) { const x = a.split('.'), y = b.split('.'); for (let i = 0; i < 3; i++) if (+x[i] !== +y[i]) return +x[i] > +y[i]; return false; }
 
 function takeOver() {
   const hint = /hemstyrning/i.test(document.title) ? 'hem' : /navee|wireless research|ghost/i.test(document.title) ? 'navee' : '';
@@ -33,23 +32,20 @@ async function boot() {
   const app = window.e32t = new App(root, own ? {} : { onExit: () => location.reload() });
   app.state('wait');
   const go = async () => {
-    try { const src = await findBoard('', hint); await app.connect(src); } catch (e) { app.state('down', e.message); app.message(e.message, 'Försök igen', () => { app.state('wait'); go(); }, true); }
+    try { const src = await findBoard('', hint); await app.connect(src); } catch (e) { app.state('down', e.message); app.message('Kortet hittades inte.', 'Försök igen', () => { app.state('wait'); go(); }, true); }
   };
   go();
-  if (own) checkUpdate(app);
+  watch(update);
 }
 
-// Kortets inbyggda version kan vara äldre än den på GitHub. Den nya sparas i webbläsaren, kortet rörs inte.
-async function checkUpdate(app) {
-  try {
-    const v = (await (await fetch(SITE + 'version.json', { cache: 'no-store' })).json()).version;
-    if (!newer(v, VERSION)) return;
-    app.message('Det finns en ny version av terminalen (' + v + ').', 'Uppdatera', async () => {
-      try {
-        const js = await (await fetch(SITE + 'embed.js', { cache: 'no-store' })).text();
-        localStorage.setItem('e32t.app', js); localStorage.setItem('e32t.ver', v); location.reload();
-      } catch (e) { app.message('Uppdateringen kunde inte hämtas.', 'Stäng', () => {}, true); }
-    });
-  } catch (e) { /* inget internet, då används den inbyggda */ }
+// Den nya versionen sparas i webbläsaren, kortet rörs inte.
+async function update(v) {
+  const r = await fetch(SITE + 'embed.js?' + v, { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const js = await r.text();
+  try { localStorage.setItem('e32t.app', js); localStorage.setItem('e32t.ver', v); } catch (e) { /* privat läge */ }
+  if (own) return location.reload();
+  if (window.e32t && window.e32t.src) await window.e32t.src.stop();
+  (0, eval)(js);
 }
 boot();
