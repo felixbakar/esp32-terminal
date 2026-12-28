@@ -12,11 +12,12 @@ static void hamta(const char* namn, const char* metod, const char* vag, const ch
   c.printf("%s %s HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n%sContent-Length: %u\r\n\r\n%s", metod, vag, huvud, (unsigned)strlen(kropp), kropp);
   // Direkt till serieporten: svaret får inte hamna i loggen som hämtas.
   Serial0.printf("\n<<<%s\n", namn);
-  uint32_t t = millis();
-  while ((c.connected() || c.available()) && millis() - t < 15000) {
+  // Webbservern stänger inte anslutningen själv. Svaret är slut när det varit tyst en sekund.
+  uint32_t t = millis(), wait = 15000;
+  while ((c.connected() || c.available()) && millis() - t < wait) {
     uint8_t b[256];
     int n = c.read(b, sizeof b);
-    if (n > 0) { Serial0.write(b, n); t = millis(); } else delay(2);
+    if (n > 0) { Serial0.write(b, n); t = millis(); wait = 1000; } else delay(2);
   }
   Serial0.printf("\n>>>\n");
 }
@@ -36,8 +37,8 @@ static void laddaUpp() {
     if (c.write(b, k) != k) break;
   }
   Serial0.printf("\n<<<uppladdning\n");
-  uint32_t t = millis();
-  while ((c.connected() || c.available()) && millis() - t < 30000) { int k = c.read(b, sizeof b); if (k > 0) Serial0.write(b, k); else delay(2); }
+  uint32_t t = millis(), wait = 60000;
+  while ((c.connected() || c.available()) && millis() - t < wait) { int k = c.read(b, sizeof b); if (k > 0) { Serial0.write(b, k); t = millis(); wait = 300; } else delay(2); }
   Serial0.printf("\n>>>\n");
 }
 
