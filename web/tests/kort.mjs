@@ -25,7 +25,7 @@ export async function hemstyrning(opt = {}) {
     const u = new URL(q.url, 'http://x'), p = u.pathname;
     st.calls[p] = (st.calls[p] || 0) + 1;
     const j = (c, o) => { r.writeHead(c, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); r.end(typeof o === 'string' ? o : JSON.stringify(o)); };
-    if (p === '/') { r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return r.end(opt.page || '<!doctype html><title>Hemstyrning</title><body class="x"><div id="app">Hem</div><script>const rawFetch=window.fetch.bind(window);window.gammal=0;setInterval(function(){gammal++;fetch("/api/devices")},300);window.fetch=function(u,o){return rawFetch(u,o)}</script>'); }
+    if (p === '/') { r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return r.end(opt.page || '<!doctype html><title>Hemstyrning</title><body class="x"><div id="app">Hem</div><script>const rawFetch=window.fetch.bind(window);window.gammal=0;setInterval(function(){gammal++;fetch("/api/devices")},300);window.fetch=function(u,o){return rawFetch(u,o)};(function l(){window.fetch("/api/energy").then(l)})()</script>'); }
     if (p === '/api/pin') {
       if (q.method === 'POST' && u.searchParams.get('action') === 'login') return q.headers['x-hem'] !== '1' ? j(403, { error: 'Saknar X-Hem-huvud' }) : u.searchParams.get('pin') === st.pin ? j(200, { token: 'nyckel' }) : j(401, { error: 'Fel PIN' });
       return j(200, { enabled: !!st.pin });
@@ -50,6 +50,7 @@ export async function hemstyrning(opt = {}) {
       return j(200, { lines: st.lines.filter((x) => x.n > since), seq: st.seq });
     }
     if (p === '/api/info') return j(200, { version: st.version || '1.3.1', otherVersion: '1.3.0', pending: Date.now() < (st.pendUntil || 0), pendingLeft: Date.now() < (st.pendUntil || 0) ? 2 : 0, canRollback: true, ip: '172.20.10.3', rssi: -61, reconnects: 1, uptime: up, pin: !!st.pin, time: true, clock: '2026-12-28 21:30:00', wifiUp: true, clockApprox: false, online: st.devices.filter((d) => d.online).length, ota: true, admin: true, reset: st.reset, prevLog: st.prev.length, heap: 121000, heapMin: 88000, flashUsed: 2100000, flashFree: 3145728, fsUsed: 20480, fsTotal: 1048576, zigbee: true, zbChannel: 25, zbError: '', devices: 3, maxDevices: 10, pairSeconds: 120, offlineSeconds: 120, pollSeconds: 20 });
+    if (p === '/api/energy') return setTimeout(() => j(200, {}), 60);
     if (p === '/api/devices') return j(200, { devices: st.devices, rooms: ['Vardagsrum'], pairing: { open: false, left: 0, joined: 0 }, zigbee: { ok: true, channel: 25 }, clock: true });
     if (p === '/api/set' && q.method === 'POST') { const d = st.devices.find((x) => x.id === u.searchParams.get('id')); if (!d) return j(404, { error: 'Okänd enhet' }); d.on = u.searchParams.get('on') === '1'; st.sets.push([d.name, d.on]); st.log('[kommando] ' + d.name + ' ' + (d.on ? 'tänd' : 'släckt')); return j(200, { ok: true }); }
     return j(404, { error: 'Finns inte' });

@@ -1,12 +1,15 @@
 // Gemensamt för allt som läser från ett kort över Wi-Fi.
 // Hemstyrnings egen sida lägger sig emellan fetch och visar sin PIN-ruta. Den ursprungliga heter rawFetch där.
 /* global rawFetch */
-const plain = () => (typeof rawFetch === 'function' ? rawFetch : window.fetch.bind(window));
+if (typeof window !== 'undefined' && !window.E32T_FETCH) window.E32T_FETCH = typeof rawFetch === 'function' ? rawFetch : window.fetch.bind(window);
+export const net = (u, o) => window.E32T_FETCH(u, o);
+// Tystar den gamla sidan när terminalen tar över, annars kan den fortsätta fråga kortet i bakgrunden.
+export function silence() { window.fetch = () => new Promise(() => {}); }
 
 export function get(url, opt, ms) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 7000);
   const done = (r) => { clearTimeout(t); return r; };
-  return plain()(url, Object.assign({ cache: 'no-store', signal: c.signal }, opt || {})).then(done, (e) => { done(); throw e; });
+  return net(url, Object.assign({ cache: 'no-store', signal: c.signal }, opt || {})).then(done, (e) => { done(); throw e; });
 }
 
 // Frågar om och om igen, aldrig två gånger samtidigt. Pausar när sidan inte syns och

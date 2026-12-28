@@ -2,6 +2,7 @@
 import css from './ui/style.css';
 import { App } from './ui/app.js';
 import { findBoard } from './io/board.js';
+import { net, silence } from './io/http.js';
 import { el, empty } from './ui/dom.js';
 import { watch } from './ui/update.js';
 import { boards } from './ui/boards.js';
@@ -17,6 +18,7 @@ function takeOver() {
   for (let i = 0; i <= top; i++) { clearTimeout(i); clearInterval(i); }
   const frame = requestAnimationFrame(() => {});
   for (let i = Math.max(0, frame - 1000); i <= frame; i++) cancelAnimationFrame(i);
+  silence();
   empty(document.head); empty(document.body);
   [].slice.call(document.body.attributes).concat([].slice.call(document.documentElement.attributes)).forEach((a) => { document.body.removeAttribute(a.name); document.documentElement.removeAttribute(a.name); });
   document.documentElement.lang = 'sv';
@@ -48,7 +50,7 @@ async function boot() {
 
 // Den nya versionen sparas i webbläsaren, kortet rörs inte.
 async function update(v) {
-  const r = await fetch(SITE + 'embed.js?' + v, { cache: 'no-store' });
+  const r = await net(SITE + 'embed.js?' + v, { cache: 'no-store' });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const js = await r.text();
   try { localStorage.setItem('e32t.app', js); localStorage.setItem('e32t.ver', v); } catch (e) { /* privat läge */ }

@@ -1,5 +1,10 @@
 # Ändringar
 
+## 1.2.1 (2026-12-28)
+
+- Rättat: kortets vanliga sida kunde fortsätta fråga kortet i bakgrunden när terminalen startats med bokmärket.
+- Provat med de riktiga sidorna från Hemstyrning 1.3.1 och NAVEE 0.7.0.
+
 ## 1.2.0 (2026-12-28)
 
 - En enda skärm: välj kort längst upp, knappar under, svart terminal med grön text.

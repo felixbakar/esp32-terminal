@@ -1,5 +1,6 @@
 // En ruta som kommer upp när det finns en ny version av terminalen på GitHub.
 import { el } from './dom.js';
+import { net } from '../io/http.js';
 import { VERSION, SITE } from '../version.js';
 
 export function newer(a, b) { const x = ('' + a).split('.'), y = ('' + b).split('.'); for (let i = 0; i < 3; i++) if ((+x[i] || 0) !== (+y[i] || 0)) return (+x[i] || 0) > (+y[i] || 0); return false; }
@@ -28,7 +29,7 @@ export function watch(apply) {
     if (document.hidden || Date.now() - last < 60000) return;
     last = Date.now();
     try {
-      const j = await (await fetch(SITE + 'version.json?' + last, { cache: 'no-store' })).json();
+      const j = await (await net(SITE + 'version.json?' + last, { cache: 'no-store' })).json();
       if (newer(j.version, VERSION) && later !== j.version) popup(j.version, Array.isArray(j.notes) ? j.notes : [], apply);
     } catch (e) { /* inget internet just nu */ }
   };

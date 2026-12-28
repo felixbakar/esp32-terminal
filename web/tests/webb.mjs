@@ -75,7 +75,7 @@ await part('Hemstyrning med bokmärket', async () => {
   const k = await hemstyrning(), p = await page(); await p.goto('http://127.0.0.1:' + k.port + '/'); await p.waitForTimeout(700);
   const g = await p.evaluate(() => window.gammal); await mark(p);
   T(await waitText(p, '[role=log]', /koordinator igång/), 'loggen läses'); T(await waitText(p, '.sum', /Alla 3 lampor svarar/), 'sammanfattningen: ' + await txt(p, '.sum').catch(() => '?'));
-  await p.waitForTimeout(900); T(await p.evaluate(() => window.gammal) - g <= 1, 'den gamla sidans klocka stoppades');
+  await p.waitForTimeout(900); T(await p.evaluate(() => window.gammal) - g <= 1, 'den gamla sidans klocka stoppades'); const e0 = k.calls['/api/energy']; await p.waitForTimeout(600); T(e0 > 3 && k.calls['/api/energy'] - e0 <= 1, 'den gamla sidan slutar fråga kortet');
   T(/Hemstyrning/.test(await txt(p, '.boards [aria-selected=true]')), 'kortet är markerat överst');
   k.log('[enhet] Slinga: tappade kontakten (inget svar på 120 s)', 1); k.devices[1].online = false;
   T(await waitText(p, '.sum', /Slinga svarar inte/), 'lampan som inte svarar syns högst upp'); await shot(p, '6-hemstyrning');
