@@ -1,0 +1,44 @@
+# Bygger och provar terminalen, och lägger ut den på GitHub Pages om allt går igenom.
+name: Sidan
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: sidan
+  cancel-in-progress: false
+jobs:
+  bygg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund --no-package-lock
+      - name: Bygg, och kontrollera att kortets inbyggda sida är samma version
+        run: node verktyg/bygg.mjs --kolla
+      - run: npm test
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Prova i Chrome
+        run: node web/tests/webb.mjs
+      - name: Prova i Safaris motor
+        run: MOTOR=webkit node web/tests/webb.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  lagg-ut:
+    needs: bygg
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

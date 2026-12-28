@@ -1,0 +1,68 @@
+# Kompilerar Esp32Terminal för fem sorters ESP32, kontrollerar felkoderna mot Espressifs filer
+# och kör biblioteket i Espressifs emulator, med en riktig krasch.
+name: Kortet
+on:
+  push:
+    branches: [main]
+    paths: ["kort/**", "web/src/core/**", "verktyg/kolla-koder.mjs", ".github/workflows/kort.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CORE: "3.3.12"
+jobs:
+  kompilera:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ~/.arduino15
+          key: esp32-${{ env.CORE }}
+      - name: Hämta ESP32-kärnan
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@$CORE
+      - name: Kontrollera felkoderna
+        if: always()
+        run: node verktyg/kolla-koder.mjs ~/.arduino15/packages/esp32
+      - name: Kompilera
+        if: always()
+        run: |
+          st=0
+          for b in esp32c6 esp32c5 esp32c3 esp32s3 esp32; do for e in Enkel Kommandon; do
+            echo "::group::$b $e"
+            arduino-cli compile --fqbn esp32:esp32:$b:PartitionScheme=min_spiffs --library kort/Esp32Terminal --warnings all kort/Esp32Terminal/examples/$e 2>&1 | tee /tmp/ut.txt || true
+            r=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            grep -E "Esp32Terminal.*(warning|error)" /tmp/ut.txt | sort -u || true
+            if [ "$r" = 0 ]; then echo "ok   $b $e: $(grep -oE 'Sketch uses [0-9]+ bytes' /tmp/ut.txt)"; else echo "::error::$b $e gick inte att kompilera"; st=1; fi
+          done; done
+          exit $st
+      - name: Kör i emulatorn
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get install -y -q libslirp0 libpixman-1-0 libsdl2-2.0-0 >/dev/null
+          mkdir -p /tmp/q; cd /tmp/q
+          for a in riscv32 xtensa; do
+            u=$(gh api repos/espressif/qemu/releases/latest --jq ".assets[].browser_download_url | select(test(\"qemu-$a-softmmu.*x86_64-linux-gnu.tar.xz$\"))" | head -1)
+            echo "$u"; curl -fsSL "$u" | tar xJ -C /tmp/q --one-top-level=$a
+          done
+          cd "$GITHUB_WORKSPACE"; st=0
+          for k in "esp32c3 riscv32 riscv32" "esp32 xtensa xtensa"; do set -- $k
+            arduino-cli compile --fqbn esp32:esp32:$1:FlashMode=dio,PartitionScheme=min_spiffs --library kort/Esp32Terminal --output-dir /tmp/ut-$1 kort/prov/Sjalvtest >/dev/null
+            cp /tmp/ut-$1/Sjalvtest.ino.merged.bin /tmp/$1.bin; truncate -s 4M /tmp/$1.bin
+            q=$(find /tmp/q/$2 -name "qemu-system-$3" | head -1)
+            timeout 150 "$q" -nographic -machine $1 -drive file=/tmp/$1.bin,if=mtd,format=raw -serial file:/tmp/$1.txt -monitor none & pid=$!
+            for i in $(seq 140); do sleep 1; grep -q KLART /tmp/$1.txt 2>/dev/null && break; done; kill $pid 2>/dev/null || true
+            echo "== $1"; node kort/prov/kolla.mjs /tmp/$1.txt /tmp/ut-$1/Sjalvtest.ino.elf || { st=1; echo "::group::utskrift $1"; head -c 12000 /tmp/$1.txt; echo; echo "::endgroup::"; }
+          done
+          exit $st

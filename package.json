@@ -1,0 +1,16 @@
+{
+  "name": "esp32-terminal",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node verktyg/bygg.mjs",
+    "test": "node --test web/tests/logg.test.mjs",
+    "test:web": "node web/tests/webb.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0",
+    "ws": "8.21.3"
+  }
+}
