@@ -3,8 +3,10 @@ import { usbSupported, UsbSource } from '../io/serial.js';
 import { bleSupported, BleSource } from '../io/ble.js';
 import { DemoSource } from '../io/demo.js';
 
-const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
-const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* privat läge */ } };
+// Kan webbläsaren inte spara (privat läge, blockerade kakor) gäller valen så länge sidan är öppen.
+const mem = {};
+const load = (k, d) => { if (k in mem) return mem[k]; try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+const save = (k, v) => { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* privat läge */ } };
 
 export function boards() {
   const addr = load('e32t.addrs', {});

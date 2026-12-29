@@ -43,7 +43,7 @@ async function boot() {
     } catch (e) { app.state('down', e.message); app.message('Kortet hittades inte.', 'Försök igen', go, true); }
   };
   // Terminalen körs på kortets egen adress, så det kortet går att välja direkt. De andra öppnas på sin adress.
-  const app = window.e32t = new App(root, { here: (b) => mine && b.id === mine.id, start: go, exit: own ? null : () => location.reload() });
+  const app = window.e32t = new App(root, { here: (b) => mine && b.id === mine.id, start: go, exit: own ? null : () => { if (location.pathname === '/terminal') location.href = '/'; else location.reload(); } });
   go();
   watch(update);
 }

@@ -26,6 +26,7 @@ export async function hemstyrning(opt = {}) {
     st.calls[p] = (st.calls[p] || 0) + 1;
     const j = (c, o) => { r.writeHead(c, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); r.end(typeof o === 'string' ? o : JSON.stringify(o)); };
     if (p === '/') { r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return r.end(opt.page || '<!doctype html><title>Hemstyrning</title><body class="x"><div id="app">Hem</div><script>const rawFetch=window.fetch.bind(window);window.gammal=0;setInterval(function(){gammal++;fetch("/api/devices")},300);window.fetch=function(u,o){return rawFetch(u,o)};(function l(){window.fetch("/api/energy").then(l)})()</script>'); }
+    if (p === '/terminal' && opt.terminal) { r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return r.end(opt.terminal); }
     if (p === '/api/pin') {
       if (q.method === 'POST' && u.searchParams.get('action') === 'login') return q.headers['x-hem'] !== '1' ? j(403, { error: 'Saknar X-Hem-huvud' }) : u.searchParams.get('pin') === st.pin ? j(200, { token: 'nyckel' }) : j(401, { error: 'Fel PIN' });
       return j(200, { enabled: !!st.pin });

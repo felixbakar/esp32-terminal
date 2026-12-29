@@ -54,7 +54,7 @@ await part('startsidan', async () => {
   T(await waitText(p, '.why', /Inställningsminnet är fullt/), 'inklistrad logg förklaras');
   T(/Inställningsminnet/.test(await txt(p, '.sum')), 'sammanfattningen nämner felet');
   await p.click('[data-id=hem]'); T(await waitText(p, '.p-hem', /connect hemstyrning.local[\s\S]*Kopiera bokmärkets kod/), 'Hemstyrning går att välja'); T(await p.getAttribute('.p-hem a.btn', 'href') === 'http://hemstyrning.local/', 'rätt adress'); T(await p.evaluate(() => { const c = getComputedStyle(document.querySelector('.p-hem a.btn')); return c.color !== c.backgroundColor; }), 'knappens text syns'); await shot(p, '1b-hemstyrning');
-  await p.click('text=Ändra adress'); await p.fill('.field', 'http://172.20.10.3/x'); await p.click('text="Spara"'); T(await waitText(p, '.p-hem', /connect 172\.20\.10\.3/), 'adressen ändras');
+  await p.click('text=Ändra adress'); await p.fill('.field', 'http://172.20.10.3/x'); await p.click('text="Spara"'); T(await waitText(p, '.p-hem', /connect 172\.20\.10\.3/), 'adressen ändras'); T(await waitText(p, '.msg.ok', /Sparat: http:\/\/172\.20\.10\.3/), 'besked om att den är sparad'); await p.click('text=Ändra adress'); await p.waitForTimeout(400); const y = await p.evaluate(() => { const b = document.querySelector('.ask button[type=submit]').getBoundingClientRect(); return b.bottom; }); T(y < 780 * .45, 'Spara ligger ovanför tangentbordet: ' + y); await shot(p, '1c-adress'); await p.click('text=Avbryt');
   await p.reload(); T(await waitText(p, '.p-hem', /connect 172\.20\.10\.3/), 'kortet är valt nästa gång');
   await p.click('[data-id=add]'); await p.fill('[aria-label="Kortets adress"]', '192.168.1.50'); await p.fill('[aria-label=Namn]', 'Växtkort'); await p.click('text="Lägg till" >> nth=-1'); T(await waitText(p, '.boards', /Växtkort/), 'eget kort'); T(await p.getAttribute('.p-hem a.btn', 'href') === 'http://192.168.1.50:8080/', 'eget kort på port 8080');
   T(!p.errs.length, p.errs.join('; ')); await p.context().close();
@@ -87,6 +87,15 @@ await part('Hemstyrning med bokmärket', async () => {
   T(await waitText(p, '[role=log]', /Before the restart \(crash\)[\s\S]*After the restart/, 15000), 'loggen från före kraschen'); T(await waitText(p, '.sum', /Kortet kraschade/, 12000), 'kraschen högst upp: ' + await txt(p, '.sum'));
   await shot(p, '8-hem-krasch-logg'); await shot(p, '8-hem-krasch'); await p.click('.sum'); T(await waitText(p, '.p-fel .more', /Läs de sista raderna/), 'trycket leder till förklaringen'); await shot(p, '7-forklaring');
   T(!p.errs.length, p.errs.join('; ')); await p.context().close(); k.close();
+});
+
+await part('Hemstyrning på /terminal, utan bokmärke', async () => {
+  const k = await hemstyrning({ terminal: `<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Hemstyrning Terminal</title></head><body style="background:#000;color:#3dff7c;font-family:monospace">Startar terminalen<script>(function(){var k="e32t.app",d=0,s=null;function r(c){if(d)return;d=1;(0,eval)(c)}try{s=localStorage.getItem(k)}catch(e){}fetch("https://felixbakar.github.io/esp32-terminal/embed.js",{cache:"no-store"}).then(function(x){if(!x.ok)throw 0;return x.text()}).then(function(c){try{localStorage.setItem(k,c)}catch(e){}r(c)}).catch(function(){if(s)r(s);else document.body.textContent="Terminalen kunde inte hämtas. Mobilen behöver internet första gången."});if(s)setTimeout(function(){r(s)},4000)})()</script></body></html>` });
+  const p = await page(), u = 'http://127.0.0.1:' + k.port + '/terminal'; await p.goto(u); T(await waitText(p, '[role=log]', /koordinator igång/), 'startar av sig själv'); T(await waitText(p, '.sum', /Allt fungerar/), 'läget');
+  p.offline = true; await p.goto(u); T(await waitText(p, '[role=log]', /koordinator igång/), 'fungerar sedan utan internet');
+  await p.click('.k-mer'); await p.click('text=Till kortets vanliga sida'); await p.waitForTimeout(500); T(new URL(p.url()).pathname === '/', 'tillbaka till Hemstyrning');
+  T(!p.errs.length, p.errs.join('; ')); await p.context().close();
+  const q = await page(); q.offline = true; await q.goto(u); T(await waitText(q, 'body', /behöver internet första gången/), 'säger till utan internet första gången'); await q.context().close(); k.close();
 });
 
 await part('Hemstyrning med PIN', async () => {

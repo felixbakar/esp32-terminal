@@ -139,7 +139,8 @@ export class App {
     const a = el('input', { class: 'field', type: 'text', inputmode: 'url', value: b.addr, 'aria-label': 'Kortets adress', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' });
     if (!(await this.dialog('Adress till ' + b.name, [a], 'Spara', a))) return;
     const addr = cleanAddr(a.value); if (!addr) return;
-    setAddr(b, addr); this.drawBoards(); this.choose(this.list.filter((x) => (b.own ? x.addr === addr : x.id === b.id))[0]);
+    setAddr(b, addr); this.drawBoards(); await this.choose(this.list.filter((x) => (b.own ? x.addr === addr : x.id === b.id))[0]);
+    this.message('Sparat: http://' + addr, 'Stäng', () => {}, false, true);
   }
   home() {
     const p = (t) => el('p', { text: t });
@@ -158,7 +159,7 @@ export class App {
       el('p', { class: 'h', style: 'padding-left:0', text: 'Första gången: gör bokmärket' }),
       step(1, 'Kopiera koden'), el('div', { class: 'btns' }, copy),
       step(2, 'Spara den här sidan som bokmärke i Safari', 'Dela, sedan Lägg till bokmärke. Döp det till Terminal.'),
-      step(3, 'Byt adressen mot koden', 'Öppna bokmärkena, tryck Ändra och välj Terminal.'),
+      step(3, 'Byt adressen mot koden', 'Det går inte medan du sparar bokmärket, utan först efteråt: öppna bokmärkena, tryck Ändra, välj Terminal, radera hela adressen, klistra in koden och tryck Klar.'),
       el('p', { text: 'Samma bokmärke fungerar för alla kort. Första gången på varje kort behöver mobilen internet.' }));
     else kids.push(el('p', { text: 'Kortet visar terminalen själv. Fungerar det inte: kontrollera att mobilen är på samma Wi-Fi och att programmet har Esp32Terminal.' }), el('div', { class: 'btns' }, el('button', { type: 'button', class: 'btn two', onclick: () => { removeOwn(b.addr); this.board = null; setLast(''); this.home(); } }, ['Ta bort kortet'])));
     empty(this.$hem).appendChild(el('div', { class: 'pad hello' }, kids));

@@ -122,6 +122,8 @@ p,h1,h2{margin:0;font-size:inherit;font-weight:inherit}
 .box p{margin-bottom:12px}.box ul{list-style:none;margin:0 0 14px;padding:0}.box li{position:relative;padding:3px 0 3px 3ch;color:var(--ink)}.box li:before{content:"+";position:absolute;left:0;color:var(--g);font-weight:700}
 .box .btns{margin:4px 0 0}.box .btns .btn{flex:1}
 .box .item{display:block;width:100%;padding:13px 4px;color:var(--g2);border-bottom:1px solid var(--line)}.box .item:last-child{border-bottom:0}.box .item:before{content:"> ";color:var(--dim)}
+/* Rutor man skriver i ligger överst, annars täcker mobilens tangentbord knapparna. */
+.over.ask{align-items:flex-start;padding-top:calc(14px + env(safe-area-inset-top));overflow-y:auto}
 @media (min-width:700px){.over{align-items:center}.keys{grid-template-columns:repeat(8,1fr)}}
 @media (max-height:620px){.keys button{height:48px;gap:2px}.keys .i{width:17px;height:17px}}
 @media (prefers-reduced-motion:no-preference){

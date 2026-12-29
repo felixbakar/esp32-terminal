@@ -1,5 +1,12 @@
 # Ändringar
 
+## 1.2.2 (2026-12-29)
+
+- Rättat: rutan för att ändra en adress låg längst ned, där mobilens tangentbord täcker Spara.
+- Ett besked visar att adressen är sparad. Ändringen gäller även om webbläsaren inte får spara något.
+- Steget om bokmärkets adress säger att den ändras efter att bokmärket sparats.
+- Förberett för en egen adress, /terminal, på Hemstyrning.
+
 ## 1.2.1 (2026-12-28)
 
 - Rättat: kortets vanliga sida kunde fortsätta fråga kortet i bakgrunden när terminalen startats med bokmärket.
